@@ -827,6 +827,94 @@ class TestGsbApexFortressSuite(unittest.TestCase):
             self.assertEqual(target.read_bytes(), b"SAFE_ORIGINAL_V10_0")
             self.assertFalse(Path(res["script"]).exists())
 
+    def test_40_cinema_fast_link_no_false_failure_fallback_and_ssl_logging(self):
+        """Fast links finishing 8 MB in <0.5s must not fail with false 'tamamlanamadı'; SSL errors must log clearly."""
+        from unittest.mock import patch
+        import requests as _req
+        from backend.dns_diag import DnsDiagEngine
+
+        class _FastStreamResp:
+            def __init__(self, nbytes: int):
+                self._nbytes = nbytes
+
+            def __enter__(self):
+                return self
+
+            def __exit__(self, *a):
+                return False
+
+            def raise_for_status(self):
+                pass
+
+            def iter_content(self, chunk_size=65536):
+                sent = 0
+                blk = b"X" * 262_144
+                while sent < self._nbytes:
+                    yield blk
+                    sent += len(blk)
+
+        log = MaskedLogger()
+        eng = DnsDiagEngine(log)
+        eng._tcp_ping = lambda host, port=443, timeout=1.8: 15.0 if host != "1.1.1.1" else None
+        self.assertEqual(eng._select_ping_target(), ("cloudflare.com", 443))
+
+        eng._tcp_ping = lambda host, port=443, timeout=1.8: 14.0
+        eng.ping_gateway_vs_internet = lambda gw="": {"gateway_ip": gw, "gateway_ms": 2.0, "internet_ms": 14.0, "verdict": "OK"}
+        eng._parallel_ping_hosts = lambda items: [{"name": n, "host": h, "ms": 18.0, "jitter": 1.0} for n, h in items]
+
+        with patch("backend.dns_diag.requests.Session.get", side_effect=lambda *a, **kw: _FastStreamResp(3_000_000)):
+            res = eng.run_cinema_bufferbloat_test(gateway_ip="192.0.2.1")
+        self.assertTrue(res["ok"], f"Fast-link cinema test should not fail: {res}")
+        self.assertGreaterEqual(res["probe_count"], 2)
+        self.assertGreater(res["download_mbps"], 10.0)
+        cdn_hosts = [s["host"] for s in res["servers"]]
+        self.assertNotIn("d111111abcdef8.cloudfront.net", cdn_hosts)
+
+        # SSL failure must surface reason in message and write a warning to MaskedLogger
+        log2 = MaskedLogger()
+        eng2 = DnsDiagEngine(log2)
+        eng2._tcp_ping = lambda host, port=443, timeout=1.8: 14.0
+        with patch("backend.dns_diag.requests.Session.get", side_effect=_req.exceptions.SSLError("CERTIFICATE_VERIFY_FAILED")):
+            bad = eng2.run_cinema_bufferbloat_test(gateway_ip="192.0.2.1")
+        self.assertFalse(bad["ok"])
+        self.assertIn("SSL/TLS", bad["message"])
+        self.assertTrue(any("SSL/TLS" in e["message"] for e in log2.get_logs()))
+
+    def test_41_cp857_decoding_and_security_guard_rc_nonzero_no_false_clean(self):
+        """CP857 Turkish CLI bytes must decode cleanly; rc!=0 in ARP/Firewall audits must never return false clean/ok."""
+        from unittest.mock import patch
+        from backend import dns_diag as dd
+        from backend import security_guard as sg
+        from backend import wifi_radar as wr
+
+        sample_tr = "süre=12ms | Özel Profil | Durum Kapalı | Bağlı"
+        raw_cp857 = sample_tr.encode("cp857")
+        for fn in (dd._decode_win_output, sg._decode_win_output, wr._decode_win_output):
+            decoded = fn(raw_cp857)
+            self.assertIn("süre=12ms", decoded)
+            self.assertIn("Özel Profil", decoded)
+            self.assertIn("Kapalı", decoded)
+            self.assertIn("Bağlı", decoded)
+
+        with tempfile.TemporaryDirectory() as td:
+            eng = sg.SecurityGuardEngine(Path(__file__).resolve().parent.parent, Path(td), MaskedLogger())
+            # Turkish Firewall OFF parsed cleanly after CP857 decode
+            fw_tr = "Özel Profil Ayarları:\nDurum                                 Kapalı\n"
+            with patch("backend.security_guard._run_hidden", return_value=(0, fw_tr)):
+                fw = eng.audit_firewall_status()
+            self.assertFalse(fw["ok"])
+            self.assertTrue(fw["verified"])
+            self.assertIn("Özel (Private)", fw["disabled_profiles"])
+
+            # Non-zero return codes must NEVER report false clean=True / ok=True
+            with patch("backend.security_guard._run_hidden", return_value=(1, "Access denied")):
+                arp_fail = eng.audit_arp_mitm("192.0.2.1")
+                fw_fail = eng.audit_firewall_status()
+            self.assertFalse(arp_fail["clean"])
+            self.assertFalse(arp_fail["verified"])
+            self.assertFalse(fw_fail["ok"])
+            self.assertFalse(fw_fail["verified"])
+
 
 if __name__ == "__main__":
     unittest.main()

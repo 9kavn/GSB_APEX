@@ -215,8 +215,17 @@ html, body {
 .account-chip:hover { border-color: var(--border-hi); }
 .chip-dot { width: 7px; height: 7px; border-radius: 50%; background: var(--blue); }
 
+.update-strip {
+  flex-shrink: 0;
+  margin: 10px 22px 0;
+  padding: 10px 16px;
+  border: 1px solid var(--accent);
+  border-radius: 10px;
+  background: var(--bg-card);
+}
+
 .content {
-  flex: 1; overflow-y: auto; padding: 18px 22px 26px;
+  flex: 1; min-height: 0; overflow-y: auto; padding: 18px 22px 26px;
 }
 
 .tab-view { display: none; flex-direction: column; gap: 14px; }

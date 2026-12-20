@@ -1,4 +1,5 @@
 import ast
+import ctypes
 import hashlib
 import json
 import os
@@ -85,6 +86,21 @@ def _resolve_sys_bin(cmd: list[str]) -> list[str]:
     return [str(target), *cmd[1:]] if (target and target.exists()) else cmd
 
 
+def _decode_win_output(raw: bytes | None) -> str:
+    """Decodes Windows CLI output cleanly across UTF-8 and OEM Turkish/local codepages (e.g. CP857 / CP1254)."""
+    if not raw:
+        return ""
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    try:
+        oem_cp = f"cp{ctypes.windll.kernel32.GetOEMCP()}"
+        return raw.decode(oem_cp, errors="replace")
+    except Exception:
+        return raw.decode("cp1254", errors="replace")
+
+
 def _run_hidden(cmd: list[str], timeout: int = 8) -> tuple[int, str]:
     si = subprocess.STARTUPINFO()
     si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
@@ -92,14 +108,11 @@ def _run_hidden(cmd: list[str], timeout: int = 8) -> tuple[int, str]:
         p = subprocess.run(
             _resolve_sys_bin(cmd),
             capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
             timeout=timeout,
             startupinfo=si,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        return p.returncode, (p.stdout or "") + "\n" + (p.stderr or "")
+        return p.returncode, _decode_win_output(p.stdout) + "\n" + _decode_win_output(p.stderr)
     except Exception as e:
         return -1, str(e)
 
@@ -155,7 +168,7 @@ class SecurityGuardEngine:
         master = self._compute_master_hash(file_hashes)
         payload = {
             "product": "GSB APEX",
-            "version": "10.0.3",
+            "version": "10.0.4",
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "algorithm": "SHA-256",
             "file_count": len(file_hashes),
@@ -186,7 +199,7 @@ class SecurityGuardEngine:
                     "verified": False,
                     "status": "TAMPER_ALERT",
                     "message": "KRİTİK: Çalışan GSB_APEX.exe'nin SHA-256 özeti yanındaki SHA256SUMS.txt ile EŞLEŞMİYOR!",
-                    "version": "10.0.3",
+                    "version": "10.0.4",
                     "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     "master_sha256": exe_sha,
                     "short_fingerprint": exe_sha[:16].upper(),
@@ -202,7 +215,7 @@ class SecurityGuardEngine:
                 "verified": bool(exe_sha),
                 "status": "VERIFIED" if sums_matched is True else ("HASH_READY" if exe_sha else "TAMPER_ALERT"),
                 "message": msg,
-                "version": "10.0.3",
+                "version": "10.0.4",
                 "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "master_sha256": exe_sha,
                 "short_fingerprint": exe_sha[:16].upper() if exe_sha else "",
@@ -338,18 +351,26 @@ class SecurityGuardEngine:
     def audit_arp_mitm(self, gateway_ip: str = "") -> dict:
         """Detects potential ARP spoofing / MITM attacks on shared dorm Wi-Fi (duplicate MACs or sudden gateway MAC swap)."""
         rc, out = _run_hidden(["arp", "-a"], timeout=5)
+        if rc != 0:
+            return {
+                "clean": False,
+                "verified": False,
+                "gateway_ip": gateway_ip,
+                "gateway_mac": "--",
+                "alerts": ["ARP tablosu okunamadı — yerel ağ geçidi doğrulaması yapılamadı."],
+                "error": f"arp_rc_{rc}",
+            }
         mac_to_ips: dict[str, list[str]] = defaultdict(list)
         gw_mac = ""
-        if rc == 0:
-            for line in out.splitlines():
-                m = re.search(r"(\d+\.\d+\.\d+\.\d+)\s+([0-9a-f]{2}(?:-[0-9a-f]{2}){5})\s+(dynamic|dinamik)", line, re.I)
-                if m:
-                    ip, mac = m.group(1), m.group(2).lower().replace("-", ":")
-                    if mac in ("ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00"):
-                        continue
-                    mac_to_ips[mac].append(ip)
-                    if gateway_ip and ip == gateway_ip:
-                        gw_mac = mac
+        for line in out.splitlines():
+            m = re.search(r"(\d+\.\d+\.\d+\.\d+)\s+([0-9a-f]{2}(?:-[0-9a-f]{2}){5})\s+(dynamic|dinamik)", line, re.I)
+            if m:
+                ip, mac = m.group(1), m.group(2).lower().replace("-", ":")
+                if mac in ("ff:ff:ff:ff:ff:ff", "00:00:00:00:00:00"):
+                    continue
+                mac_to_ips[mac].append(ip)
+                if gateway_ip and ip == gateway_ip:
+                    gw_mac = mac
 
         alerts = []
         # Check gateway MAC stability
@@ -367,6 +388,7 @@ class SecurityGuardEngine:
 
         return {
             "clean": len(alerts) == 0,
+            "verified": True,
             "gateway_ip": gateway_ip,
             "gateway_mac": gw_mac or "--",
             "alerts": alerts,
@@ -375,21 +397,28 @@ class SecurityGuardEngine:
     def audit_firewall_status(self) -> dict:
         """Checks whether Windows Defender Firewall is active (crucial on public KYK dorm Wi-Fi!)."""
         rc, out = _run_hidden(["netsh", "advfirewall", "show", "allprofiles", "state"], timeout=6)
+        if rc != 0:
+            return {
+                "ok": False,
+                "verified": False,
+                "disabled_profiles": [],
+                "error": f"netsh_rc_{rc}",
+                "message": "Windows Güvenlik Duvarı durumu okunamadı (doğrulanamadı).",
+            }
         profiles_off = []
         cur_prof = ""
-        if rc == 0:
-            for line in out.splitlines():
-                low = line.lower()
-                if "domain" in low or "etki alanı" in low:
-                    cur_prof = "Domain"
-                elif "private" in low or "özel" in low:
-                    cur_prof = "Özel (Private)"
-                elif "public" in low or "ortak" in low:
-                    cur_prof = "Ortak (Public)"
-                elif ("state" in low or "durum" in low) and cur_prof:
-                    if "off" in low or "kapalı" in low:
-                        profiles_off.append(cur_prof)
-        return {"ok": len(profiles_off) == 0, "disabled_profiles": profiles_off}
+        for line in out.splitlines():
+            low = line.lower()
+            if "domain" in low or "etki alanı" in low:
+                cur_prof = "Domain"
+            elif "private" in low or "özel" in low:
+                cur_prof = "Özel (Private)"
+            elif "public" in low or "ortak" in low:
+                cur_prof = "Ortak (Public)"
+            elif ("state" in low or "durum" in low) and cur_prof:
+                if "off" in low or "kapalı" in low:
+                    profiles_off.append(cur_prof)
+        return {"ok": len(profiles_off) == 0, "verified": True, "disabled_profiles": profiles_off}
 
     def inspect_gsb_tls_certificate(self) -> dict:
         """Evil Twin Detector: Verifies wifi.gsb.gov.tr TLS certificate subject, issuer, and expiry."""

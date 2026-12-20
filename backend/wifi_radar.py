@@ -336,6 +336,21 @@ def _resolve_sys_bin(cmd: list[str]) -> list[str]:
     return [str(target), *cmd[1:]] if (target and target.exists()) else cmd
 
 
+def _decode_win_output(raw: bytes | None) -> str:
+    """Decodes Windows CLI output cleanly across UTF-8 and OEM Turkish/local codepages (e.g. CP857 / CP1254)."""
+    if not raw:
+        return ""
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    try:
+        oem_cp = f"cp{ctypes.windll.kernel32.GetOEMCP()}"
+        return raw.decode(oem_cp, errors="replace")
+    except Exception:
+        return raw.decode("cp1254", errors="replace")
+
+
 def _run_hidden(cmd: list[str], timeout: int = 10) -> tuple[int, str]:
     si = subprocess.STARTUPINFO()
     si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
@@ -343,14 +358,11 @@ def _run_hidden(cmd: list[str], timeout: int = 10) -> tuple[int, str]:
         p = subprocess.run(
             _resolve_sys_bin(cmd),
             capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
             timeout=timeout,
             startupinfo=si,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        return p.returncode, (p.stdout or "") + "\n" + (p.stderr or "")
+        return p.returncode, _decode_win_output(p.stdout) + "\n" + _decode_win_output(p.stderr)
     except Exception as e:
         return -1, str(e)
 
@@ -979,7 +991,7 @@ class WifiRadarEngine:
             target_l = (iface_name or "Wi-Fi").lower()
             candidates = [k for k in addrs_map if k.lower() == target_l]
             if not candidates:
-                candidates = [k for k in addrs_map if "wi-fi" in k.lower() or "wlan" in k.lower()]
+                candidates = [k for k in addrs_map if any(w in k.lower() for w in ("wi-fi", "wlan", "kablosuz"))]
             for cname in candidates:
                 for a in addrs_map.get(cname, []):
                     if a.family == socket.AF_INET:

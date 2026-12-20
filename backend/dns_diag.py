@@ -1,3 +1,4 @@
+import ctypes
 import os
 import re
 import socket
@@ -7,6 +8,7 @@ import subprocess
 import threading
 import time
 from pathlib import Path
+import psutil
 import requests
 import urllib3
 
@@ -94,6 +96,21 @@ def _resolve_sys_bin(cmd: list[str]) -> list[str]:
     return [str(target), *cmd[1:]] if (target and target.exists()) else cmd
 
 
+def _decode_win_output(raw: bytes | None) -> str:
+    """Decodes Windows CLI output cleanly across UTF-8 and OEM Turkish/local codepages (e.g. CP857 / CP1254)."""
+    if not raw:
+        return ""
+    try:
+        return raw.decode("utf-8")
+    except UnicodeDecodeError:
+        pass
+    try:
+        oem_cp = f"cp{ctypes.windll.kernel32.GetOEMCP()}"
+        return raw.decode(oem_cp, errors="replace")
+    except Exception:
+        return raw.decode("cp1254", errors="replace")
+
+
 def _run(cmd: list[str], timeout: int = 10) -> tuple[int, str]:
     si = subprocess.STARTUPINFO()
     si.dwFlags |= subprocess.STARTF_USESHOWWINDOW
@@ -101,16 +118,32 @@ def _run(cmd: list[str], timeout: int = 10) -> tuple[int, str]:
         p = subprocess.run(
             _resolve_sys_bin(cmd),
             capture_output=True,
-            text=True,
-            encoding="utf-8",
-            errors="replace",
             timeout=timeout,
             startupinfo=si,
             creationflags=getattr(subprocess, "CREATE_NO_WINDOW", 0),
         )
-        return p.returncode, ((p.stdout or "") + "\n" + (p.stderr or "")).strip()
+        return p.returncode, (_decode_win_output(p.stdout) + "\n" + _decode_win_output(p.stderr)).strip()
     except Exception as e:
         return -1, str(e)
+
+
+def _classify_load_error(exc: Exception) -> str:
+    """Returns a concise, masked Turkish diagnostic reason for load-stream failures (no query secrets/paths)."""
+    name = type(exc).__name__
+    msg = re.sub(r"\?[^\s\"'<>|]+", "", str(exc or ""))
+    msg = re.sub(r"[A-Za-z]:(?:\\\\|\\|/)Users(?:\\\\|\\|/)[^\\/\s\"'<>|,]+", "%USERPROFILE%", msg, flags=re.I)
+    low = (name + " " + msg).lower()
+    if "ssl" in low or "certificate" in low:
+        return f"SSL/TLS sertifika doğrulama hatası ({name})"
+    if "timeout" in low or "timed out" in low:
+        return f"Bağlantı zaman aşımı ({name})"
+    if "name or service" in low or "getaddrinfo" in low or "dns" in low or "nameresolution" in low:
+        return f"DNS çözümleme hatası ({name})"
+    if "proxy" in low:
+        return f"Proxy bağlantı hatası ({name})"
+    if "connection" in low or "refused" in low or "reset" in low:
+        return f"Ağ/sunucu bağlantı kesintisi ({name})"
+    return f"{name}: {msg[:90]}".strip(": ")
 
 
 def _valid_ipv4(ip: str) -> bool:
@@ -135,6 +168,8 @@ class DnsDiagEngine:
         self.logger = logger
         self.last_hijack_info: dict | None = None
 
+    _PING_PROBE_TARGETS = (("1.1.1.1", 443), ("cloudflare.com", 443), ("8.8.8.8", 443))
+
     def _resolve_adapter_name(self, adapter_name: str = "") -> str:
         if adapter_name:
             return adapter_name
@@ -144,8 +179,39 @@ class DnsDiagEngine:
                 if ":" in line:
                     k, v = line.split(":", 1)
                     if k.strip().lower() in ("name", "ad"):
-                        return v.strip()
+                        val = v.strip()
+                        if val:
+                            return val
+        # Safe fallback for Ethernet-only PCs or non-standard adapter names (e.g. Kablosuz Ağ Bağlantısı)
+        try:
+            stats = psutil.net_if_stats()
+            addrs = psutil.net_if_addrs()
+            active_names: list[str] = []
+            for cname, st in stats.items():
+                if not st.isup or "loopback" in cname.lower():
+                    continue
+                has_v4 = any(
+                    a.family == socket.AF_INET and str(a.address or "")
+                    and not str(a.address).startswith(("127.", "169.254."))
+                    for a in addrs.get(cname, [])
+                )
+                if has_v4:
+                    active_names.append(cname)
+            for cname in active_names:
+                low = cname.lower()
+                if any(w in low for w in ("wi-fi", "wlan", "kablosuz")):
+                    return cname
+            if active_names:
+                return active_names[0]
+        except Exception:
+            pass
         return "Wi-Fi"
+
+    def _select_ping_target(self) -> tuple[str, int]:
+        for host, port in self._PING_PROBE_TARGETS:
+            if self._tcp_ping(host, port, timeout=1.6) is not None:
+                return (host, port)
+        return self._PING_PROBE_TARGETS[0]
 
     def get_dns_status(self, adapter_name: str = "") -> dict:
         adapter = self._resolve_adapter_name(adapter_name)
@@ -516,10 +582,12 @@ class DnsDiagEngine:
         duration_sec: float = 4.0,
         max_bytes: int = 6_000_000,
         streams: int = 3,
+        probe_target: tuple[str, int] = ("1.1.1.1", 443),
     ) -> dict:
         """
-        Saturates the uplink with parallel HTTP keep-alive streams for `duration_sec` (capped at `max_bytes`),
-        skips the initial 0.55s TLS/TCP slow-start ramp, and measures true loaded latency + packet loss.
+        Saturates the uplink with parallel HTTP keep-alive streams for `duration_sec`,
+        adapting to both slow dorm links (respecting `max_bytes`) and fast fiber/5G links
+        (extending up to a bounded mobile-safe ceiling only until >= 3 loaded ping samples are collected).
         """
         stop_evt = threading.Event()
         load_started = threading.Event()
@@ -528,6 +596,18 @@ class DnsDiagEngine:
         ul_samples: list[float] = []
         lost_ul = [0]
         t_start_holder = [0.0]
+        first_error = [""]
+        hard_cap = max(max_bytes, 24_000_000)
+        min_samples = 3
+        p_host, p_port = probe_target
+
+        def _cap_reached() -> bool:
+            b = total_bytes[0]
+            if b >= hard_cap:
+                return True
+            if b >= max_bytes and (len(ul_samples) + lost_ul[0]) >= min_samples:
+                return True
+            return False
 
         def _up_worker():
             sess = requests.Session()
@@ -535,7 +615,7 @@ class DnsDiagEngine:
             try:
                 while not stop_evt.is_set():
                     with bytes_lock:
-                        if total_bytes[0] >= max_bytes:
+                        if _cap_reached():
                             stop_evt.set()
                             break
                     try:
@@ -545,35 +625,48 @@ class DnsDiagEngine:
                         r = sess.post(
                             "https://speed.cloudflare.com/__up",
                             data=chunk,
-                            timeout=5.5,
+                            timeout=6.0,
                             verify=True,
                         )
                         if r.status_code < 400:
                             with bytes_lock:
                                 total_bytes[0] += len(chunk)
-                                if total_bytes[0] >= max_bytes:
+                                if _cap_reached():
                                     stop_evt.set()
                         else:
+                            with bytes_lock:
+                                if not first_error[0]:
+                                    first_error[0] = f"HTTP {r.status_code} (speed.cloudflare.com)"
                             break
-                    except Exception:
+                    except Exception as exc:
+                        with bytes_lock:
+                            if not first_error[0]:
+                                first_error[0] = _classify_load_error(exc)
                         break
             finally:
                 sess.close()
 
         def _ping_worker():
-            # Wait until real upload traffic is flowing, then skip 0.55s slow-start warmup
-            if not load_started.wait(timeout=3.0):
+            # Wait for real upload traffic (tolerant to slow TLS handshakes, bounded at 5.5s)
+            if not load_started.wait(timeout=min(5.5, max(4.0, duration_sec))):
                 return
-            warmup_end = time.perf_counter() + 0.55
+            warmup_end = time.perf_counter() + 0.15
             while not stop_evt.is_set() and time.perf_counter() < warmup_end:
-                time.sleep(0.05)
+                time.sleep(0.03)
             while not stop_evt.is_set():
-                ms = self._tcp_ping("1.1.1.1", 443, timeout=1.8)
+                ms = self._tcp_ping(p_host, p_port, timeout=1.8)
                 if ms is not None:
                     ul_samples.append(ms)
                 else:
                     lost_ul[0] += 1
-                time.sleep(0.11)
+                time.sleep(0.10)
+            # If a very fast link completed transfer before 2 pings finished, capture quick immediate samples
+            while len(ul_samples) + lost_ul[0] < 2 and total_bytes[0] >= 64_000:
+                ms = self._tcp_ping(p_host, p_port, timeout=1.5)
+                if ms is not None:
+                    ul_samples.append(ms)
+                else:
+                    lost_ul[0] += 1
 
         t_ping = threading.Thread(target=_ping_worker, daemon=True)
         workers = [threading.Thread(target=_up_worker, daemon=True) for _ in range(max(1, streams))]
@@ -581,17 +674,26 @@ class DnsDiagEngine:
         for w in workers:
             w.start()
 
-        deadline = time.perf_counter() + duration_sec
-        while not stop_evt.is_set() and time.perf_counter() < deadline:
+        t_launch = time.perf_counter()
+        max_wall = t_launch + duration_sec + 4.0
+        while not stop_evt.is_set():
+            now = time.perf_counter()
+            if now >= max_wall:
+                break
+            if load_started.is_set() and (now - t_start_holder[0]) >= duration_sec:
+                break
             if all(not w.is_alive() for w in workers):
                 break
-            time.sleep(0.08)
+            time.sleep(0.06)
         stop_evt.set()
         for w in workers:
             w.join(timeout=2.0)
-        t_ping.join(timeout=2.0)
+        t_ping.join(timeout=2.5)
 
-        elapsed = max(0.2, time.perf_counter() - (t_start_holder[0] or time.perf_counter()))
+        if first_error[0] and total_bytes[0] < 64_000:
+            self.logger.warn(f"Oyun Bufferbloat yük akışı hatası: {first_error[0]}")
+
+        elapsed = max(0.2, time.perf_counter() - (t_start_holder[0] or t_launch))
         sent = total_bytes[0]
         mbps = round((sent * 8) / (elapsed * 1_000_000), 2) if sent > 0 else 0.0
         return {
@@ -600,6 +702,7 @@ class DnsDiagEngine:
             "samples": ul_samples,
             "lost": lost_ul[0],
             "elapsed": elapsed,
+            "error": first_error[0],
         }
 
     def _run_sustained_download_load(
@@ -607,10 +710,12 @@ class DnsDiagEngine:
         duration_sec: float = 4.2,
         max_bytes: int = 8_000_000,
         streams: int = 3,
+        probe_target: tuple[str, int] = ("1.1.1.1", 443),
     ) -> dict:
         """
-        Saturates the downlink with parallel streaming GET connections (capped at `max_bytes`),
-        skips the initial 0.55s TLS/TCP slow-start ramp, and measures true loaded latency + throughput stability.
+        Saturates the downlink with parallel streaming GET connections,
+        adapting to both slow dorm links (respecting `max_bytes`) and fast fiber/5G links
+        (extending up to a bounded mobile-safe ceiling only until >= 3 loaded ping samples are collected).
         """
         stop_evt = threading.Event()
         load_started = threading.Event()
@@ -620,6 +725,18 @@ class DnsDiagEngine:
         lost_dl = [0]
         chunk_speeds: list[float] = []
         t_start_holder = [0.0]
+        first_error = [""]
+        hard_cap = max(max_bytes, 32_000_000)
+        min_samples = 3
+        p_host, p_port = probe_target
+
+        def _cap_reached() -> bool:
+            b = total_bytes[0]
+            if b >= hard_cap:
+                return True
+            if b >= max_bytes and (len(dl_samples) + lost_dl[0]) >= min_samples:
+                return True
+            return False
 
         def _dl_worker():
             sess = requests.Session()
@@ -627,7 +744,7 @@ class DnsDiagEngine:
             try:
                 while not stop_evt.is_set():
                     with bytes_lock:
-                        if total_bytes[0] >= max_bytes:
+                        if _cap_reached():
                             stop_evt.set()
                             break
                     try:
@@ -647,27 +764,38 @@ class DnsDiagEngine:
                                         load_started.set()
                                     with bytes_lock:
                                         total_bytes[0] += len(chunk)
-                                        if total_bytes[0] >= max_bytes:
+                                        if _cap_reached():
                                             stop_evt.set()
                                             break
-                    except Exception:
+                    except Exception as exc:
+                        with bytes_lock:
+                            if not first_error[0]:
+                                first_error[0] = _classify_load_error(exc)
                         break
             finally:
                 sess.close()
 
         def _ping_worker():
-            if not load_started.wait(timeout=3.0):
+            # Wait for first downloaded bytes (tolerant to slow TLS/AV handshakes, bounded at 5.5s)
+            if not load_started.wait(timeout=min(5.5, max(4.2, duration_sec))):
                 return
-            warmup_end = time.perf_counter() + 0.55
+            warmup_end = time.perf_counter() + 0.15
             while not stop_evt.is_set() and time.perf_counter() < warmup_end:
-                time.sleep(0.05)
+                time.sleep(0.03)
             while not stop_evt.is_set():
-                ms = self._tcp_ping("1.1.1.1", 443, timeout=1.8)
+                ms = self._tcp_ping(p_host, p_port, timeout=1.8)
                 if ms is not None:
                     dl_samples.append(ms)
                 else:
                     lost_dl[0] += 1
-                time.sleep(0.12)
+                time.sleep(0.10)
+            # If a fast fiber/5G link finished all bytes before 2 probes completed, grab immediate samples
+            while len(dl_samples) + lost_dl[0] < 2 and total_bytes[0] >= 100_000:
+                ms = self._tcp_ping(p_host, p_port, timeout=1.5)
+                if ms is not None:
+                    dl_samples.append(ms)
+                else:
+                    lost_dl[0] += 1
 
         t_ping = threading.Thread(target=_ping_worker, daemon=True)
         workers = [threading.Thread(target=_dl_worker, daemon=True) for _ in range(max(1, streams))]
@@ -675,13 +803,18 @@ class DnsDiagEngine:
         for w in workers:
             w.start()
 
-        deadline = time.perf_counter() + duration_sec
-        last_sample_t = time.perf_counter()
+        t_launch = time.perf_counter()
+        max_wall = t_launch + duration_sec + 4.0
+        last_sample_t = t_launch
         last_sample_b = 0
-        while not stop_evt.is_set() and time.perf_counter() < deadline:
+        while not stop_evt.is_set():
+            now = time.perf_counter()
+            if now >= max_wall:
+                break
+            if load_started.is_set() and (now - t_start_holder[0]) >= duration_sec:
+                break
             if all(not w.is_alive() for w in workers):
                 break
-            now = time.perf_counter()
             if load_started.is_set() and (now - last_sample_t) >= 0.35:
                 with bytes_lock:
                     cur_b = total_bytes[0]
@@ -689,13 +822,16 @@ class DnsDiagEngine:
                 if delta_b > 0:
                     chunk_speeds.append((delta_b * 8) / ((now - last_sample_t) * 1_000_000))
                 last_sample_t, last_sample_b = now, cur_b
-            time.sleep(0.08)
+            time.sleep(0.06)
         stop_evt.set()
         for w in workers:
             w.join(timeout=2.0)
-        t_ping.join(timeout=2.0)
+        t_ping.join(timeout=2.5)
 
-        elapsed = max(0.2, time.perf_counter() - (t_start_holder[0] or time.perf_counter()))
+        if first_error[0] and total_bytes[0] < 100_000:
+            self.logger.warn(f"Film Bufferbloat yük akışı hatası: {first_error[0]}")
+
+        elapsed = max(0.2, time.perf_counter() - (t_start_holder[0] or t_launch))
         recv = total_bytes[0]
         mbps = round((recv * 8) / (elapsed * 1_000_000), 2) if recv > 0 else 0.0
         return {
@@ -705,6 +841,7 @@ class DnsDiagEngine:
             "lost": lost_dl[0],
             "chunk_speeds": chunk_speeds,
             "elapsed": elapsed,
+            "error": first_error[0],
         }
 
     def _parallel_ping_hosts(self, items: list[tuple[str, str]]) -> list[dict]:
@@ -725,9 +862,10 @@ class DnsDiagEngine:
         + True Loaded Mean/P95/Peak Bloat + Packet Loss + 6 Game Servers.
         """
         self.logger.boost("🎯 Oyun Bufferbloat Testi başlatıldı (3 paralel sürekli yük akışı, Waveform standardı)...")
+        p_host, p_port = self._select_ping_target()
         idle_samples, lost_idle = [], 0
         for _ in range(7):
-            ms = self._tcp_ping("1.1.1.1", 443, timeout=1.8)
+            ms = self._tcp_ping(p_host, p_port, timeout=1.8)
             if ms is not None:
                 idle_samples.append(ms)
             else:
@@ -735,23 +873,26 @@ class DnsDiagEngine:
             time.sleep(0.05)
 
         if len(idle_samples) < 3:
+            self.logger.warn("Oyun Bufferbloat testi: Boşta ping hedeflerine (1.1.1.1 / cloudflare.com / 8.8.8.8) ulaşılamadı.")
             return {"ok": False, "message": "İnternet erişimi doğrulanamadı (boşta ping alınamadı)."}
 
         idle_ms = round(statistics.median(idle_samples), 1)
         idle_jitter = round(statistics.stdev(idle_samples), 1) if len(idle_samples) >= 2 else 0.0
 
-        ul = self._run_sustained_upload_load(duration_sec=4.0, max_bytes=6_000_000, streams=3)
+        ul = self._run_sustained_upload_load(duration_sec=4.0, max_bytes=6_000_000, streams=3, probe_target=(p_host, p_port))
         ul_samples = ul["samples"]
         lost_ul = ul["lost"]
         ul_mbps = ul["mbps"]
         ul_bytes = ul["bytes"]
+        ul_err = ul.get("error", "")
 
         # Never fabricate a fake A+ if upload load didn't actually run!
-        if ul_bytes < 64_000 or (len(ul_samples) < 2 and lost_ul == 0):
-            self.logger.warn("Oyun Bufferbloat testi: Yük sunucusu (speed.cloudflare.com) yeterince veri aktaramadı.")
+        if ul_bytes < 64_000 or (len(ul_samples) < 1 and lost_ul == 0):
+            reason = f" ({ul_err})" if ul_err else ""
+            self.logger.warn(f"Oyun Bufferbloat testi: Yük sunucusu (speed.cloudflare.com) yeterince veri aktaramadı{reason}.")
             return {
                 "ok": False,
-                "message": "Upload yük testi tamamlanamadı (sunucu yanıtı yetersiz) — sahte A+ üretilmedi, tekrar deneyin.",
+                "message": f"Upload yük testi tamamlanamadı{reason} — sahte A+ üretilmedi, tekrar deneyin.",
             }
 
         ul_loaded_ms = round(statistics.mean(ul_samples), 1) if ul_samples else round(idle_ms + 400.0, 1)
@@ -836,9 +977,10 @@ class DnsDiagEngine:
         + True Download Mean/P95 Bloat + Stability % + Max Video Quality + 6 Video CDNs.
         """
         self.logger.boost("🎬 Film & Dizi Akış Bufferbloat Testi başlatıldı (3 paralel video akış yükü)...")
+        p_host, p_port = self._select_ping_target()
         idle_samples, lost_idle = [], 0
         for _ in range(6):
-            ms = self._tcp_ping("1.1.1.1", 443, timeout=1.8)
+            ms = self._tcp_ping(p_host, p_port, timeout=1.8)
             if ms is not None:
                 idle_samples.append(ms)
             else:
@@ -846,23 +988,26 @@ class DnsDiagEngine:
             time.sleep(0.05)
 
         if len(idle_samples) < 3:
+            self.logger.warn("Film Bufferbloat testi: Boşta ping hedeflerine (1.1.1.1 / cloudflare.com / 8.8.8.8) ulaşılamadı.")
             return {"ok": False, "message": "İnternet erişimi doğrulanamadı (boşta ping alınamadı)."}
 
         idle_ms = round(statistics.median(idle_samples), 1)
         idle_jitter = round(statistics.stdev(idle_samples), 1) if len(idle_samples) >= 2 else 0.0
 
-        dl = self._run_sustained_download_load(duration_sec=4.2, max_bytes=8_000_000, streams=3)
+        dl = self._run_sustained_download_load(duration_sec=4.2, max_bytes=8_000_000, streams=3, probe_target=(p_host, p_port))
         dl_samples = dl["samples"]
         lost_dl = dl["lost"]
         dl_mbps = dl["mbps"]
         dl_bytes = dl["bytes"]
         chunk_speeds = dl["chunk_speeds"]
+        dl_err = dl.get("error", "")
 
-        if dl_bytes < 100_000 or (len(dl_samples) < 2 and lost_dl == 0):
-            self.logger.warn("Film Bufferbloat testi: İndirme yükü ölçülemedi.")
+        if dl_bytes < 100_000 or (len(dl_samples) < 1 and lost_dl == 0):
+            reason = f" ({dl_err})" if dl_err else ""
+            self.logger.warn(f"Film Bufferbloat testi: İndirme yükü ölçülemedi{reason}.")
             return {
                 "ok": False,
-                "message": "İndirme yük testi tamamlanamadı (sunucu yanıtı yetersiz) — sahte A+ üretilmedi, tekrar deneyin.",
+                "message": f"İndirme yük testi tamamlanamadı{reason} — sahte A+ üretilmedi, tekrar deneyin.",
             }
 
         dl_loaded_ms = round(statistics.mean(dl_samples), 1) if dl_samples else round(idle_ms + 400.0, 1)
@@ -915,7 +1060,6 @@ class DnsDiagEngine:
                 ("Netflix CDN", "netflix.com"),
                 ("Twitch Akış", "twitch.tv"),
                 ("Fastly / Disney+", "fastly.com"),
-                ("Amazon Prime / CloudFront", "d111111abcdef8.cloudfront.net"),
                 ("Cloudflare CDN", "cloudflare.com"),
             ])
             f_gw = ex.submit(self.ping_gateway_vs_internet, gateway_ip)

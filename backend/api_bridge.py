@@ -116,7 +116,7 @@ class GsbApexApi:
         self._cached_sec_score: int = 100
 
         # TC numbers are auto-masked via regex in MaskedLogger; never keep plaintext passwords/PINs in RAM logger._secrets!
-        self.logger.info("GSB APEX v10.0.3 (Developed by Kaan) başlatıldı.")
+        self.logger.info("GSB APEX v10.0.4 (Developed by Kaan) başlatıldı.")
         self._start_daemons()
 
     def attach_window(self, window) -> None:
@@ -161,6 +161,13 @@ class GsbApexApi:
                 pass
 
         try:
+            if self.storage.get_settings().get("auto_check_updates", True):
+                def _boot_update_check():
+                    try:
+                        self.updater.check_for_updates(timeout=4.0)
+                    except Exception as e:
+                        self.logger.warn(f"Açılış güncelleme kontrolü atlandı ({type(e).__name__}).")
+                threading.Thread(target=_boot_update_check, daemon=True, name="ApexUpdateCheck").start()
             with ThreadPoolExecutor(max_workers=6) as ex:
                 ex.submit(self.security.harden_vault_permissions)
                 f_if = ex.submit(self.radar.get_current_interface)
@@ -185,8 +192,6 @@ class GsbApexApi:
                 "active_apps": self.booster.get_active_network_apps(),
             }
             self.radar.scan(active=True, target_ssid=s.get("target_ssid", "GSBWIFI"))
-            if s.get("auto_check_updates", True):
-                threading.Thread(target=self.updater.check_for_updates, kwargs={"timeout": 4.0}, daemon=True, name="ApexUpdateCheck").start()
         except Exception:
             pass
 
@@ -858,7 +863,7 @@ class GsbApexApi:
             try:
                 has_apipa = False
                 for aname, addrs in psutil.net_if_addrs().items():
-                    if "wi-fi" in aname.lower() or "wlan" in aname.lower():
+                    if any(w in aname.lower() for w in ("wi-fi", "wlan", "kablosuz")):
                         for a in addrs:
                             if a.family == socket.AF_INET and str(a.address).startswith("169.254."):
                                 has_apipa = True
@@ -1280,7 +1285,7 @@ class GsbApexApi:
         raw_gw = str(ad.get("gateway") or "")
         safe_gw = "<YEREL-GATEWAY>" if raw_gw else "--"
         lines = [
-            "=== GSB APEX v10.0.3 — MASKELİ TANILAMA RAPORU ===",
+            "=== GSB APEX v10.0.4 — MASKELİ TANILAMA RAPORU ===",
             f"Tarih           : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
             f"Aktif Bağlantı  : {safe_conn_label} | Gateway: {safe_gw}",
             f"Wi-Fi Sinyal    : %{iface.get('signal', 0)} ({iface.get('rssi', -100)} dBm) | {iface.get('band')} Ch {iface.get('channel')} | {iface.get('radio')}",
@@ -1538,9 +1543,61 @@ class GsbApexApi:
         self.logger.info("Günlük temizlendi.")
         return {"ok": True}
 
+    @staticmethod
+    def _resolve_desktop_dir(fallback_dir: Path | None = None) -> Path:
+        """Resolves the real Windows Desktop folder (supports OneDrive Desktop/Masaüstü redirection)."""
+        # 1. Windows Known Folder API (FOLDERID_Desktop)
+        try:
+            import ctypes
+            import uuid
+
+            class _GUID(ctypes.Structure):
+                _fields_ = [
+                    ("Data1", ctypes.c_ulong),
+                    ("Data2", ctypes.c_ushort),
+                    ("Data3", ctypes.c_ushort),
+                    ("Data4", ctypes.c_ubyte * 8),
+                ]
+
+            u = uuid.UUID("{B4BFCC3A-DB2C-424C-B029-7FE99A87C641}")
+            g = _GUID(u.fields[0], u.fields[1], u.fields[2], (ctypes.c_ubyte * 8)(*u.bytes[8:]))
+            p_out = ctypes.c_wchar_p()
+            hr = ctypes.windll.shell32.SHGetKnownFolderPath(ctypes.byref(g), 0, None, ctypes.byref(p_out))
+            try:
+                if hr == 0 and p_out.value:
+                    cand = Path(p_out.value)
+                    if cand.exists() and cand.is_dir():
+                        return cand
+            finally:
+                if p_out:
+                    ctypes.windll.ole32.CoTaskMemFree(p_out)
+        except Exception:
+            pass
+        # 2. Windows Registry User Shell Folders (expands %OneDrive% / %USERPROFILE%)
+        try:
+            with winreg.OpenKey(winreg.HKEY_CURRENT_USER, r"Software\Microsoft\Windows\CurrentVersion\Explorer\User Shell Folders", 0, winreg.KEY_READ) as k:
+                raw_val, _ = winreg.QueryValueEx(k, "Desktop")
+                cand = Path(os.path.expandvars(str(raw_val)))
+                if cand.exists() and cand.is_dir():
+                    return cand
+        except Exception:
+            pass
+        # 3. Direct OneDrive / standard Desktop fallbacks
+        home = Path(os.path.expanduser("~"))
+        onedrive = os.environ.get("OneDrive") or os.environ.get("OneDriveConsumer") or ""
+        candidates = []
+        if onedrive:
+            candidates.extend([Path(onedrive) / "Desktop", Path(onedrive) / "Masaüstü"])
+        candidates.extend([home / "OneDrive" / "Desktop", home / "OneDrive" / "Masaüstü", home / "Desktop", home / "Masaüstü"])
+        for cand in candidates:
+            if cand.exists() and cand.is_dir():
+                return cand
+        return fallback_dir if fallback_dir is not None else home
+
     def export_logs(self) -> dict:
         fname = f"GSB_APEX_Log_{datetime.now().strftime('%Y%m%d_%H%M%S')}.txt"
-        out_path = Path(os.path.expanduser("~")) / "Desktop" / fname
+        out_dir = self._resolve_desktop_dir(fallback_dir=self.storage.data_dir)
+        out_path = out_dir / fname
         saved = self.logger.save_to_file(out_path)
         self.logger.success(f"Günlük dışa aktarıldı: {saved}")
         return {"ok": True, "path": saved}

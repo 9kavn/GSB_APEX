@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GSB APEX v10.0.3 — Developed by Kaan</title>
+  <title>GSB APEX v10.0.4 — Developed by Kaan</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -20,7 +20,7 @@
           </svg>
         </div>
         <div class="brand-text">
-          <div class="brand-title">GSB APEX <span class="pro-chip">v10.0.3</span></div>
+          <div class="brand-title">GSB APEX <span class="pro-chip">v10.0.4</span></div>
           <div class="brand-sub">DEVELOPED BY KAAN</div>
         </div>
       </div>
@@ -94,6 +94,24 @@
         </div>
       </header>
 
+      <!-- GLOBAL UPDATE BANNER (Pinned above scrollable content so it's always visible on any tab) -->
+      <div class="update-strip" id="globalUpdateBanner" style="display:none">
+        <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+          <div>
+            <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px">
+              <span class="pill" id="updVerBadge">Yeni Sürüm</span>
+              <span class="pill subtle mono" id="updSizeLabel">-- MB</span>
+            </div>
+            <div class="hero-sub" id="updNotesText">Resmi GitHub sürümü mevcut (SHA-256 doğrulamalı).</div>
+          </div>
+          <div class="inline-form">
+            <button class="btn-primary sm" id="btnUpdInstall">Güncelle</button>
+            <button class="btn-outline sm" id="btnUpdGithub">GitHub'da Gör</button>
+            <button class="btn-outline sm" id="btnUpdLater">Sonra</button>
+          </div>
+        </div>
+      </div>
+
       <main class="content">
         <!-- GLOBAL ANTI-TAMPER ALERT BANNER (Hidden when verified) -->
         <div class="card sec-hero tamper" id="globalTamperBanner" style="display:none;margin-bottom:14px">
@@ -103,23 +121,6 @@
               <div class="hero-sub">SHA-256 kod bütünlüğü veya statik güvenlik taraması başarısız oldu. Bu kopyaya T.C. Kimlik veya GSB şifresi GİRMEYİN!</div>
             </div>
             <button class="btn-danger-outline sm" data-goto="privacy">Detayı Gör</button>
-          </div>
-        </div>
-        <!-- GLOBAL UPDATE BANNER (Shown only when newer verified GitHub Release exists) -->
-        <div class="card" id="globalUpdateBanner" style="display:none;margin-bottom:14px;border-color:var(--accent)">
-          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
-            <div>
-              <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px">
-                <span class="pill" id="updVerBadge">Yeni Sürüm</span>
-                <span class="pill subtle mono" id="updSizeLabel">-- MB</span>
-              </div>
-              <div class="hero-sub" id="updNotesText">Resmi GitHub sürümü mevcut (SHA-256 doğrulamalı).</div>
-            </div>
-            <div class="inline-form">
-              <button class="btn-primary sm" id="btnUpdInstall">Güncelle</button>
-              <button class="btn-outline sm" id="btnUpdGithub">GitHub'da Gör</button>
-              <button class="btn-outline sm" id="btnUpdLater">Sonra</button>
-            </div>
           </div>
         </div>
         <!-- ================= 1. DASHBOARD ================= -->

@@ -1,26 +1,26 @@
 {
   "product": "GSB APEX",
-  "version": "10.0.3",
-  "generated_at": "2026-12-20 16:41:50",
+  "version": "10.0.4",
+  "generated_at": "2026-12-20 17:05:51",
   "algorithm": "SHA-256",
   "file_count": 16,
-  "master_sha256": "982acce30a58945deb2dc2db9b48469e72442770cef3662d35622f234ab16432",
+  "master_sha256": "4f15f2ac3e5886b4ba7d7a73d2cce582d5a6bd9a903c0f8bcb09eedaa53d48d8",
   "files": {
     "assets/generate_icons.py": "60047f25ed3e7b9205e03aea1cd97aa49019f83f038b7869e96c0312ae5c1d60",
     "backend/__init__.py": "de71a5b28fe9a467d89b568412a6f2655951fd27da814bd255a0eb2fd3ccfb7c",
-    "backend/api_bridge.py": "d5ad9080576a6adde41003f319ebe162b374913e8485df2dfa43264c75e20d83",
-    "backend/dns_diag.py": "5d819773cc647f80ef2701d3bc839718357c5afaf752b8151fff32c490c8ccc0",
+    "backend/api_bridge.py": "4f3052e51784172f6cf8db7390e055e1a28099179985e9a60a4a81aaff587889",
+    "backend/dns_diag.py": "07fb42480f581f9368c109e9884e0ba2550502a7d5cbeae28c87c150a4dde517",
     "backend/gsb_portal.py": "d1679a5fcbcd3b5b03abcfed84dbf4834dc9e6a3571e17de58d77450474a9a95",
     "backend/logger.py": "eab9d9bc6190934c0e3a3d825d624bdb0a9a6660292ae2da61724548f0026f5d",
     "backend/net_booster.py": "d06a55d8aa2708ffe72503006016e2c9617150a9e11fba78af74c855cec418c5",
     "backend/privacy_mask.py": "68d29161d6da168f2313fef3eacba24a3c22438c4eae56952e3fc9196f57c817",
-    "backend/security_guard.py": "0b4dd83da120eef40d963424a82bbe56ab185ffc0d1f08f5979d9c054e52749f",
+    "backend/security_guard.py": "3cb05d0a3ed3908c8cafbae13900323f8a4593ec9d8cbb364f70af3f033a30df",
     "backend/storage.py": "ceb57328b91dbad5bf94562d77b973a894494419955579591b6c02b6515688b9",
-    "backend/updater.py": "a2b32ba8f8bc6fd0657e073c2c40dc4b21e07b78e399a813e0a90c56e62444f4",
-    "backend/wifi_radar.py": "dc9a1d9d0d00d456946279a64b986ff659ae4b5e3d9c68009d4a77019f0a2410",
-    "launch.py": "cefde8d60f09da9e39802dbe2586dd1459cb269de3966ea448153b80b502d092",
-    "ui/app.js": "519df08a32e80471e1b21ea2d29fdca343c94b709202a74b488ae48575da36f3",
-    "ui/index.html": "1e9bcaa489a99b45deebb689ace30665a467c8199f66d72c6631afd661cfc303",
-    "ui/styles.css": "49afcbe7461b05c02dce60713f13c5f1f9ecaf73d6ce38db25b74f03bab10b63"
+    "backend/updater.py": "706aab8e9b7175cb779537a7a8f759bb9d5c14f0cce0511fba73c396e418ff18",
+    "backend/wifi_radar.py": "5ea4dc8ae748f2eafde7e867cfc48004946feb91989aca19ece6a8f332c314a2",
+    "launch.py": "bfc54a4f32699e2ed3592d36ac82374d4cd20689cf564b7d32844bc781ded67f",
+    "ui/app.js": "8d5a0fe36e83aa4ce5af2802b20d1b97bd399ca7f3fa296933f1f4e0010d0fce",
+    "ui/index.html": "7615db6720c4b4ac67b7d70f83562fd78badb4cd758df073d54817ce70d08301",
+    "ui/styles.css": "e353e0e45104380152c2b6493e355087850c85653681753195e2b1ff2d644e1f"
   }
 }

@@ -1,4 +1,4 @@
-/* GSB APEX v10.0.3 — Developed by Kaan */
+/* GSB APEX v10.0.4 — Developed by Kaan */
 const state = {
   tab: "dashboard",
   dashboard: null,
@@ -934,6 +934,8 @@ async function runGameBloat() {
     ]);
     if (r.history) renderLabHistory("gaming", r.history);
     toast(`🎯 Oyun Bufferbloat: Not ${r.grade} (Skor ${r.score}/100)`);
+  } catch (e) {
+    toast(`Oyun Bufferbloat testi hata verdi: ${(e && e.message) || "Beklenmeyen bağlantı/sistem hatası."}`, "err");
   } finally {
     state.diagRunning = false;
     btn.disabled = false; btn.textContent = "▶ Oyun Bufferbloat Testini Başlat";
@@ -973,6 +975,8 @@ async function runCinemaBloat() {
     ]);
     if (r.history) renderLabHistory("cinema", r.history);
     toast(`🎬 Film Bufferbloat: Not ${r.grade} • ${r.max_video_quality}`);
+  } catch (e) {
+    toast(`Film Bufferbloat testi hata verdi: ${(e && e.message) || "Beklenmeyen bağlantı/sistem hatası."}`, "err");
   } finally {
     state.diagRunning = false;
     btn.disabled = false; btn.textContent = "▶ Film Bufferbloat Testini Başlat";
@@ -1044,21 +1048,39 @@ async function loadSecurityReport() {
   const tls = rep.gsb_tls || { valid: false };
   const px = rep.proxy_audit || { clean: true };
   const dnh = rep.dns_hijack || { clean: true };
-  const allClean = !!(ig.verified && ast.clean && drp.clean && hst.clean && arp.clean && px.clean && dnh.clean);
+  const arpUnverified = arp.verified === false;
+  const fwUnverified = fw.verified === false;
+  const arpThreat = !arp.clean && !arpUnverified;
+  const allClean = !!(ig.verified && ast.clean && drp.clean && hst.clean && !arpThreat && px.clean && dnh.clean);
+  const hasUnverified = arpUnverified || fwUnverified;
 
   $("secHeroCard").classList.toggle("tamper", !allClean);
-  $("secIntegrityTitle").textContent = allClean
-    ? `✅ Yerel Güvenlik ve Ağ Denetimleri Geçti (v${ig.version || "10.0.3"})`
-    : "🚨 GÜVENLİK UYARISI: Bütünlük, Proxy/DNS Hijack, ARP MITM veya Kural İhlali!";
+  $("secIntegrityTitle").textContent = !allClean
+    ? "🚨 GÜVENLİK UYARISI: Bütünlük, Proxy/DNS Hijack, ARP MITM veya Kural İhlali!"
+    : hasUnverified
+      ? `ℹ Yerel Denetimler Tamamlandı (Bazı ağ komutları doğrulanamadı — v${ig.version || "10.0.4"})`
+      : `✅ Yerel Güvenlik ve Ağ Denetimleri Geçti (v${ig.version || "10.0.4"})`;
   $("secIntegrityMsg").textContent = ig.message || "";
   $("secOverallScorePill").textContent = `SKOR: ${rep.overall_score ?? 0}/100`;
-  $("secOverallScorePill").className = allClean ? "pill mono" : "pill err mono";
-  $("secStatusPill").textContent = allClean ? "DOĞRULANDI" : "TEHLİKE";
-  $("secStatusPill").className = allClean ? "pill" : "pill err";
+  $("secOverallScorePill").className = !allClean ? "pill err mono" : hasUnverified ? "pill warn mono" : "pill mono";
+  $("secStatusPill").textContent = !allClean ? "TEHLİKE" : hasUnverified ? "KISMİ DOĞRULAMA" : "DOĞRULANDI";
+  $("secStatusPill").className = !allClean ? "pill err" : hasUnverified ? "pill warn" : "pill";
 
   $("secShaTile").textContent = (ig.verified && drp.clean) ? `✓ ${ig.checked_count} Dosya • 0 Dropper` : `✗ İhlal!`;
   $("secAstTile").textContent = ast.clean ? `✓ ${ast.scanned_files} Dosya • 0 Tehdit` : `✗ ${(ast.findings || []).length} Bulgu!`;
-  $("secArpFwTile").textContent = (arp.clean && fw.ok && px.clean) ? `✓ ARP • FW • 0 Proxy` : (!px.clean ? "⚠ Gizli Proxy!" : !arp.clean ? "🚨 ARP MITM!" : `⚠ FW Kapalı`);
+  $("secArpFwTile").textContent = !px.clean
+    ? "⚠ Gizli Proxy!"
+    : arpThreat
+      ? "🚨 ARP MITM!"
+      : (arpUnverified && fwUnverified)
+        ? "ℹ ARP & FW Doğrulanamadı"
+        : arpUnverified
+          ? "ℹ ARP Doğrulanamadı"
+          : fwUnverified
+            ? "ℹ FW Doğrulanamadı"
+            : !fw.ok
+              ? "⚠ FW Kapalı"
+              : "✓ ARP • FW • 0 Proxy";
   $("secHostsTile").textContent = (hst.clean && dnh.clean && tls.valid) ? "✓ TLS • Hosts • DNS Temiz" : (!dnh.clean ? "🚨 DNS Hijack!" : !hst.clean ? "✗ Hosts Hijack!" : "ℹ GSB Dışı Ağ");
   $("secMasterHash").textContent = ig.master_sha256 || "--";
   $("secCertLine").innerHTML = tls.valid
@@ -1708,7 +1730,7 @@ function bindEvents() {
     try {
       const r = await api().check_updates_now();
       renderUpdateBanner(r);
-      if (r && r.update_available) toast(`Yeni sürüm bulundu: ${r.latest_version}`);
+      if (r && r.update_available) toast("Yeni sürüm bulundu — üst çubuktan Güncelle'ye tıklayın");
       else if (r && r.ok) toast(`Uygulamanız güncel (v${r.current_version}).`);
       else toast("Sürüm bilgisi alınamadı (ağ veya portal erişimi kapalı olabilir).", "warn");
     } finally {
