@@ -22,7 +22,7 @@ ALLOWED_DOMAINS = [
     {"host": "wifi.gsb.gov.tr", "category": "GSB Resmi Portal", "purpose": "Oturum açma, çıkış, canlı kota & Evil Twin TLS sertifika doğrulaması", "auto": True},
     {"host": "1.1.1.1 / 8.8.8.8", "category": "Canlı Sağlık & Ping", "purpose": "İnternet erişimi, ping osiloskobu ve DNS benchmark (0 kişisel veri)", "auto": True},
     {"host": "github.com", "category": "Sürüm Kontrolü", "purpose": "Açılışta 9kavn/GSB_APEX/releases/latest/download/version.json okur (Ayarlar'dan kapatılabilir, 0 kişisel veri)", "auto": True},
-    {"host": "objects.githubusercontent.com", "category": "Onaylı Güncelleme", "purpose": "Yalnızca 'Güncelle' butonuna bastığında SHA-256 doğrulamalı GSB_APEX.exe indirir", "auto": False},
+    {"host": "objects.githubusercontent.com / release-assets.githubusercontent.com", "category": "Onaylı Güncelleme", "purpose": "Yalnızca 'Güncelle' butonuna bastığında ve GitHub Release yönlendirmelerinde SHA-256 doğrulamalı varlıkları indirir", "auto": False},
     {"host": "speed.cloudflare.com", "category": "Hız & Bufferbloat Testi", "purpose": "Yalnızca test butonuna bastığında katı TLS ile yük testi", "auto": False},
     {"host": "Oyun & CDN Sunucuları", "category": "Oyun/Sinema Ping", "purpose": "Yalnızca test başlattığında Riot/Steam/AWS/YouTube/Netflix/Twitch TCP ping", "auto": False},
 ]
@@ -155,7 +155,7 @@ class SecurityGuardEngine:
         master = self._compute_master_hash(file_hashes)
         payload = {
             "product": "GSB APEX",
-            "version": "10.0.1",
+            "version": "10.0.2",
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "algorithm": "SHA-256",
             "file_count": len(file_hashes),
@@ -186,7 +186,7 @@ class SecurityGuardEngine:
                     "verified": False,
                     "status": "TAMPER_ALERT",
                     "message": "KRİTİK: Çalışan GSB_APEX.exe'nin SHA-256 özeti yanındaki SHA256SUMS.txt ile EŞLEŞMİYOR!",
-                    "version": "10.0.1",
+                    "version": "10.0.2",
                     "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     "master_sha256": exe_sha,
                     "short_fingerprint": exe_sha[:16].upper(),
@@ -202,7 +202,7 @@ class SecurityGuardEngine:
                 "verified": bool(exe_sha),
                 "status": "VERIFIED" if sums_matched is True else ("HASH_READY" if exe_sha else "TAMPER_ALERT"),
                 "message": msg,
-                "version": "10.0.1",
+                "version": "10.0.2",
                 "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "master_sha256": exe_sha,
                 "short_fingerprint": exe_sha[:16].upper() if exe_sha else "",

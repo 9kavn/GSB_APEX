@@ -8,16 +8,20 @@ import tempfile
 import threading
 from datetime import datetime
 from pathlib import Path
-from urllib.parse import urljoin, urlparse
+from urllib.parse import urljoin, urlparse, urlsplit
 
 import requests
 
 
-APP_VERSION = "10.0.1"
+APP_VERSION = "10.0.2"
 GITHUB_REPO = "9kavn/GSB_APEX"
 VERSION_JSON_URL = "https://github.com/9kavn/GSB_APEX/releases/latest/download/version.json"
 RELEASES_PAGE_URL = "https://github.com/9kavn/GSB_APEX/releases"
-ALLOWED_UPDATE_HOSTS = frozenset({"github.com", "objects.githubusercontent.com"})
+ALLOWED_UPDATE_HOSTS = frozenset({
+    "github.com",
+    "objects.githubusercontent.com",
+    "release-assets.githubusercontent.com",
+})
 MAX_UPDATE_BYTES = 200 * 1024 * 1024  # 200 MB hard ceiling
 
 # Optional Ed25519 raw 32-byte public key (base64). Leave empty if not signing releases with Ed25519 yet.
@@ -30,6 +34,26 @@ SHA256_SECURITY_NOTE = (
 )
 
 _SHA256_RE = re.compile(r"^[0-9a-f]{64}$", re.I)
+_QUERY_SECRET_RE = re.compile(r"\?[^\s\"'<>|]+")
+_TOKEN_KV_RE = re.compile(r"\b(jwt|sig|signature|token|se|sp|sv|sr|skoid|sktid)=[^\s&\"'<>]+", re.I)
+
+
+def _sanitize_url_for_log(url: str) -> str:
+    """Strips query strings, fragments, and credentials so signed SAS/JWT tokens are never logged."""
+    try:
+        sp = urlsplit(str(url or "").strip())
+        if sp.scheme and sp.hostname:
+            return f"{sp.scheme}://{sp.hostname}{sp.path}"
+    except Exception:
+        pass
+    return _QUERY_SECRET_RE.sub("", str(url or "").strip())[:140]
+
+
+def _sanitize_error_for_log(err) -> str:
+    txt = str(err or "").strip()
+    txt = _QUERY_SECRET_RE.sub("", txt)
+    txt = _TOKEN_KV_RE.sub(r"\1=***", txt)
+    return txt[:160]
 
 
 def parse_semver(ver: str) -> tuple[int, int, int]:
@@ -226,7 +250,7 @@ class AppUpdater:
 
     def _safe_get(self, url: str, timeout: float = 4.0, stream: bool = False, max_redirects: int = 5) -> requests.Response:
         if not is_allowed_update_url(url):
-            raise ValueError(f"İzin verilmeyen güncelleme adresi reddedildi: {url}")
+            raise ValueError(f"İzin verilmeyen güncelleme adresi reddedildi: {_sanitize_url_for_log(url)}")
         sess = requests.Session()
         sess.headers.update({
             "User-Agent": f"GSB-APEX/{self.current_version} (Windows)",
@@ -243,7 +267,7 @@ class AppUpdater:
                         raise ValueError("Boş yönlendirme (redirect) başlığı.")
                     nxt = urljoin(cur, loc)
                     if not is_allowed_update_url(nxt):
-                        raise ValueError(f"İzin verilmeyen yönlendirme hedefi reddedildi: {nxt}")
+                        raise ValueError(f"İzin verilmeyen yönlendirme hedefi reddedildi: {_sanitize_url_for_log(nxt)}")
                     cur = nxt
                     continue
                 resp._gsb_session = sess  # keep session alive until caller closes resp
@@ -296,11 +320,15 @@ class AppUpdater:
             resp = self._safe_get(self.version_url, timeout=timeout, stream=False)
             if resp.status_code != 200:
                 base["error"] = f"HTTP {resp.status_code}"
+                if self.logger:
+                    self.logger.warn(f"Güncelleme kontrolü başarısız: HTTP {resp.status_code}")
                 self.last_check = base
                 return base
             data = resp.json()
             if not isinstance(data, dict):
                 base["error"] = "Geçersiz version.json biçimi."
+                if self.logger:
+                    self.logger.warn("Güncelleme kontrolü başarısız: Geçersiz version.json biçimi.")
                 self.last_check = base
                 return base
 
@@ -321,7 +349,9 @@ class AppUpdater:
             if not is_allowed_update_url(release_url):
                 release_url = RELEASES_PAGE_URL
             if download_url and not is_allowed_update_url(download_url):
-                base["error"] = "İzin verilmeyen indirme adresi reddedildi."
+                base["error"] = f"İzin verilmeyen indirme adresi reddedildi: {_sanitize_url_for_log(download_url)}"
+                if self.logger:
+                    self.logger.warn(f"Güncelleme kontrolü engellendi: {base['error']}")
                 self.last_check = base
                 return base
 
@@ -346,7 +376,10 @@ class AppUpdater:
                 self.logger.info(f"Yeni GSB APEX sürümü mevcut: {res['latest_version']} (mevcut: v{self.current_version})")
             return res
         except Exception as e:
-            base["error"] = str(e)[:160]
+            clean_err = _sanitize_error_for_log(e) or type(e).__name__
+            base["error"] = clean_err
+            if self.logger:
+                self.logger.warn(f"Güncelleme kontrolü alınamadı ({type(e).__name__}): {clean_err}")
             self.last_check = base
             return base
         finally:
@@ -470,7 +503,10 @@ class AppUpdater:
                 tmp_path.unlink(missing_ok=True)
             except Exception:
                 pass
-            return {"ok": False, "error": "download_failed", "message": f"Güncelleme indirme hatası: {e}"}
+            clean_err = _sanitize_error_for_log(e) or type(e).__name__
+            if self.logger:
+                self.logger.warn(f"Güncelleme indirme hatası ({type(e).__name__}): {clean_err}")
+            return {"ok": False, "error": "download_failed", "message": f"Güncelleme indirme hatası: {clean_err}"}
         finally:
             self._close_resp(resp)
 

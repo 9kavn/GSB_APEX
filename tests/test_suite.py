@@ -656,19 +656,30 @@ class TestGsbApexFortressSuite(unittest.TestCase):
         # Strict HTTPS + allowed hosts only
         self.assertTrue(is_allowed_update_url("https://github.com/9kavn/GSB_APEX/releases/latest/download/version.json"))
         self.assertTrue(is_allowed_update_url("https://objects.githubusercontent.com/github-production-release-asset/123"))
+        self.assertTrue(is_allowed_update_url("https://release-assets.githubusercontent.com/github-production-release-asset/123?jwt=abc&sig=xyz"))
         self.assertFalse(is_allowed_update_url("http://github.com/9kavn/GSB_APEX/releases/latest/download/version.json"))
+        self.assertFalse(is_allowed_update_url("http://release-assets.githubusercontent.com/asset"))
         self.assertFalse(is_allowed_update_url("https://evil.example/GSB_APEX.exe"))
         self.assertFalse(is_allowed_update_url("https://github.com.evil.example/GSB_APEX.exe"))
         self.assertFalse(is_allowed_update_url("https://api.github.com/repos/9kavn/GSB_APEX/releases/latest"))
         self.assertFalse(is_allowed_update_url("https://user:pass@github.com/9kavn/GSB_APEX"))
-        # Disallowed domain rejected in _safe_get
-        upd = AppUpdater(MaskedLogger())
+        # Disallowed domain rejected in _safe_get and logged cleanly without leaking signed query params
+        log = MaskedLogger()
+        upd = AppUpdater(log, version_url="https://evil.example/version.json?jwt=SECRET_JWT_999&sig=SECRET_SIG_888")
         with self.assertRaises(ValueError):
-            upd._safe_get("https://evil.example/version.json")
-        # SecurityGuard network map lists both updater hosts
-        hosts = {d["host"] for d in ALLOWED_DOMAINS}
-        self.assertIn("github.com", hosts)
-        self.assertIn("objects.githubusercontent.com", hosts)
+            upd._safe_get("https://evil.example/version.json?jwt=SECRET_JWT_999&sig=SECRET_SIG_888")
+        chk = upd.check_for_updates(timeout=2.0)
+        self.assertFalse(chk["ok"])
+        logged_txt = " ".join(e["message"] for e in log.get_logs())
+        self.assertIn("Güncelleme kontrolü alınamadı", logged_txt)
+        self.assertNotIn("SECRET_JWT_999", logged_txt)
+        self.assertNotIn("SECRET_SIG_888", logged_txt)
+        self.assertNotIn("SECRET_JWT_999", chk["error"])
+        # SecurityGuard network map lists official GitHub release hosts
+        hosts_blob = " ".join(d["host"] for d in ALLOWED_DOMAINS)
+        self.assertIn("github.com", hosts_blob)
+        self.assertIn("objects.githubusercontent.com", hosts_blob)
+        self.assertIn("release-assets.githubusercontent.com", hosts_blob)
 
     def test_37_updater_sha256_rejection_ed25519_hook_and_appdata_untouched(self):
         """Wrong SHA-256 must abort & delete temp files; Ed25519 hook must verify; %APPDATA% files must never be touched."""
