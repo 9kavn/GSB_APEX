@@ -1,4 +1,4 @@
-# GSB APEX v10.0.2 — Developed by 9kavn
+# GSB APEX v10.0.3 — Developed by 9kavn
 
 Windows 10/11 için geliştirilmiş, açık kaynaklı, **sıfır telemetrili**, yerel kriptografili **Evrensel GSB Wi-Fi, 3-Kaynaklı RF Modem Radarı, Oyun & Sinema Bufferbloat Laboratuvarı ve Ağ Hızlandırma Komuta Merkezi**.
 
