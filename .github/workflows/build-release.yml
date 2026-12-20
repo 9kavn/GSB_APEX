@@ -40,19 +40,40 @@ jobs:
         run: python -m unittest discover -s tests -v
 
       - name: Static AST Security Gate (FAILS BUILD ON ANY FINDING)
+        shell: pwsh
         run: |
-          python -c "from pathlib import Path; from backend.logger import MaskedLogger; from backend.security_guard import SecurityGuardEngine; g = SecurityGuardEngine(Path('.'), Path('.'), MaskedLogger()); s = g.run_anti_rat_code_scan(); print('Security Scan:', s); assert s['clean'] and s['score'] == 100, f'SECURITY GATE FAILED: {s[\"findings\"]}'"
+          @'
+          from pathlib import Path
+          from backend.logger import MaskedLogger
+          from backend.security_guard import SecurityGuardEngine
+
+          g = SecurityGuardEngine(Path("."), Path("."), MaskedLogger())
+          s = g.run_anti_rat_code_scan()
+          print("Security Scan:", s)
+          findings = s["findings"]
+          assert s["clean"] and s["score"] == 100, f"SECURITY GATE FAILED: {findings}"
+          '@ | python -
 
       - name: Generate official icons and SHA-256 integrity manifest
+        shell: pwsh
         run: |
           python assets/generate_icons.py
-          python -c "from pathlib import Path; from backend.logger import MaskedLogger; from backend.security_guard import SecurityGuardEngine; g = SecurityGuardEngine(Path('.'), Path('.'), MaskedLogger()); m = g.generate_manifest(); print('Master SHA-256:', m['master_sha256'])"
+          if ($LASTEXITCODE -ne 0) { exit $LASTEXITCODE }
+          @'
+          from pathlib import Path
+          from backend.logger import MaskedLogger
+          from backend.security_guard import SecurityGuardEngine
+
+          g = SecurityGuardEngine(Path("."), Path("."), MaskedLogger())
+          m = g.generate_manifest()
+          print("Master SHA-256:", m["master_sha256"])
+          '@ | python -
 
       - name: Build single-file Windows executable
         if: github.event_name != 'pull_request'
         shell: pwsh
         run: |
-          pyinstaller --noconfirm --onefile --windowed --uac-admin `
+          python -m PyInstaller --noconfirm --onefile --windowed --uac-admin `
             --name "GSB_APEX" `
             --icon "assets/app.ico" `
             --hidden-import "lxml._elementpath" `
@@ -86,7 +107,7 @@ jobs:
             notes        = "GSB APEX $ver resmi Windows tek-dosya derlemesi (SHA-256 dogrulamali)."
             size_bytes   = [int64]$sizeBytes
           }
-          $meta | ConvertTo-Json -Depth 4 | Out-File -Encoding utf8 "dist/version.json"
+          $meta | ConvertTo-Json -Depth 4 | Out-File -Encoding utf8NoBOM "dist/version.json"
           Get-Content "dist/SHA256SUMS.txt"
           Get-Content "dist/version.json"
 
