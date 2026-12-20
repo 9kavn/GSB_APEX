@@ -40,6 +40,8 @@ Intel, Realtek, MediaTek ve Qualcomm/Killer Wi-Fi kartlarında dinamik NDIS `enu
 
 ## Kurulum & Çalıştırma
 
+> **Code Signing:** Free code signing provided by [SignPath.io](https://signpath.io/), certificate by [SignPath Foundation](https://signpath.org/) *(application in progress — see [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md))*.
+
 ### Seçenek A — Python Gerektirmeyen Tek Dosya `.exe` (Önerilen)
 > **Gereksinim:** Python kurulumu gerekmez; Windows 10/11'de Edge WebView2 Runtime gerekir (Windows 11'de genelde hazırdır).
 
