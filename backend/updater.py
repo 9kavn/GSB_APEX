@@ -13,7 +13,7 @@ from urllib.parse import urljoin, urlparse, urlsplit
 import requests
 
 
-APP_VERSION = "10.0.8"
+APP_VERSION = "10.0.9"
 GITHUB_REPO = "9kavn/GSB_APEX"
 VERSION_JSON_URL = "https://github.com/9kavn/GSB_APEX/releases/latest/download/version.json"
 RELEASES_PAGE_URL = "https://github.com/9kavn/GSB_APEX/releases"
@@ -218,6 +218,7 @@ def build_swap_ps1_script() -> str:
         "    }\r\n"
         "    Write-SwapLog 'swap_ok'\r\n"
         "    if ($relaunch -and (Test-Path -LiteralPath $target)) {\r\n"
+        "        Get-ChildItem Env: | Where-Object { $_.Name -match '^(_PYI_|_MEIPASS|PYINSTALLER_)' } | ForEach-Object { Remove-Item ('Env:' + $_.Name) -ErrorAction SilentlyContinue }\r\n"
         "        Start-Sleep -Milliseconds 350\r\n"
         "        $workDir = Split-Path -Parent $target\r\n"
         "        Start-Process -FilePath $target -WorkingDirectory $workDir\r\n"
@@ -637,7 +638,12 @@ class AppUpdater:
         script_path = Path(tempfile.gettempdir()) / f"gsb_apex_swap_{os.getpid()}_{int(datetime.now().timestamp())}.ps1"
         script_path.write_text(build_swap_ps1_script(), encoding="utf-8-sig")
 
-        swap_env = os.environ.copy()
+        # CRITICAL: Strip PyInstaller 6.x internal env vars (_PYI_PARENT_PROCESS_LEVEL, _PYI_APPLICATION_HOME_DIR, _MEIPASS2)
+        # so the relaunched new --onefile EXE boots cleanly as a fresh top-level process instead of failing parent-PID validation!
+        swap_env = {
+            k: v for k, v in os.environ.items()
+            if not k.upper().startswith(("_PYI_", "_MEIPASS", "PYINSTALLER_"))
+        }
         eff_pid = os.getpid() if wait_pid is None else int(wait_pid)
         eff_ppid = _detect_bootloader_ppid(target) if eff_pid > 0 and wait_pid is None else 0
         swap_log = Path(tempfile.gettempdir()) / "gsb_apex_swap.log"

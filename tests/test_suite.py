@@ -1072,6 +1072,49 @@ class TestGsbApexFortressSuite(unittest.TestCase):
             self.assertEqual(r["provider"], "bbr2")
             self.assertTrue(any("ecncapability=enabled" in " ".join(c) for c in calls))
 
+    def test_46_updater_scrubs_pyinstaller_env_vars_before_swap(self):
+        """Swap helper must strip PyInstaller 6.x _PYI_* / _MEIPASS* env vars so relaunched EXE never hits parent-PID error."""
+        import os
+        from unittest.mock import patch
+        from backend.updater import AppUpdater, build_swap_ps1_script
+
+        ps_src = build_swap_ps1_script()
+        self.assertIn("_PYI_", ps_src)
+        self.assertIn("_MEIPASS", ps_src)
+
+        captured_env = {}
+
+        class _FakeProc:
+            pid = 43210
+
+            def wait(self, timeout=10):
+                return 0
+
+        def _fake_popen(cmd, env=None, **kw):
+            captured_env.update(env or {})
+            return _FakeProc()
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            target = d / "GSB_APEX.exe"
+            staged = d / "GSB_APEX.exe.new"
+            target.write_bytes(b"OLD")
+            staged.write_bytes(b"NEW")
+            fake_os_env = dict(os.environ)
+            fake_os_env["_PYI_PARENT_PROCESS_LEVEL"] = "1"
+            fake_os_env["_PYI_APPLICATION_HOME_DIR"] = r"C:\Temp\_MEI99999"
+            fake_os_env["_PYI_ARCHIVE_FILE"] = str(target)
+            fake_os_env["_MEIPASS2"] = r"C:\Temp\_MEI99999"
+            upd = AppUpdater(MaskedLogger())
+            with patch.dict(os.environ, fake_os_env, clear=True), \
+                 patch("backend.updater.subprocess.Popen", side_effect=_fake_popen):
+                res = upd.launch_atomic_swap(target, staged, wait_pid=0, relaunch=True, wait_for_helper=False)
+            self.assertTrue(res["ok"])
+            Path(res["script"]).unlink(missing_ok=True)
+            for bad_k in ("_PYI_PARENT_PROCESS_LEVEL", "_PYI_APPLICATION_HOME_DIR", "_PYI_ARCHIVE_FILE", "_MEIPASS2"):
+                self.assertNotIn(bad_k, captured_env)
+            self.assertEqual(captured_env.get("GSB_UPD_TARGET"), str(target.resolve()))
+
 
 if __name__ == "__main__":
     unittest.main()

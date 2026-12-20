@@ -1,4 +1,4 @@
-/* GSB APEX v10.0.8 — Developed by Kaan */
+/* GSB APEX v10.0.9 — Developed by Kaan */
 const state = {
   tab: "dashboard",
   dashboard: null,
@@ -1110,8 +1110,8 @@ async function loadSecurityReport() {
   $("secIntegrityTitle").textContent = !allClean
     ? "🚨 GÜVENLİK UYARISI: Bütünlük, Proxy/DNS Hijack, ARP MITM veya Kural İhlali!"
     : hasUnverified
-      ? `ℹ Yerel Denetimler Tamamlandı (Bazı ağ komutları doğrulanamadı — v${ig.version || "10.0.8"})`
-      : `✅ Yerel Güvenlik ve Ağ Denetimleri Geçti (v${ig.version || "10.0.8"})`;
+      ? `ℹ Yerel Denetimler Tamamlandı (Bazı ağ komutları doğrulanamadı — v${ig.version || "10.0.9"})`
+      : `✅ Yerel Güvenlik ve Ağ Denetimleri Geçti (v${ig.version || "10.0.9"})`;
   $("secIntegrityMsg").textContent = ig.message || "";
   $("secOverallScorePill").textContent = `SKOR: ${rep.overall_score ?? 0}/100`;
   $("secOverallScorePill").className = !allClean ? "pill err mono" : hasUnverified ? "pill warn mono" : "pill mono";

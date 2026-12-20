@@ -165,7 +165,7 @@ class SecurityGuardEngine:
         master = self._compute_master_hash(file_hashes)
         payload = {
             "product": "GSB APEX",
-            "version": "10.0.8",
+            "version": "10.0.9",
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "algorithm": "SHA-256",
             "file_count": len(file_hashes),
@@ -196,7 +196,7 @@ class SecurityGuardEngine:
                     "verified": False,
                     "status": "TAMPER_ALERT",
                     "message": "KRİTİK: Çalışan GSB_APEX.exe'nin SHA-256 özeti yanındaki SHA256SUMS.txt ile EŞLEŞMİYOR!",
-                    "version": "10.0.8",
+                    "version": "10.0.9",
                     "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     "master_sha256": exe_sha,
                     "short_fingerprint": exe_sha[:16].upper(),
@@ -212,7 +212,7 @@ class SecurityGuardEngine:
                 "verified": bool(exe_sha),
                 "status": "VERIFIED" if sums_matched is True else ("HASH_READY" if exe_sha else "TAMPER_ALERT"),
                 "message": msg,
-                "version": "10.0.8",
+                "version": "10.0.9",
                 "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "master_sha256": exe_sha,
                 "short_fingerprint": exe_sha[:16].upper() if exe_sha else "",
@@ -612,7 +612,7 @@ class SecurityGuardEngine:
             f_pr = ex.submit(self.inspect_self_process_security)
             f_px = ex.submit(self.audit_windows_proxy_mitm)
             f_dn = ex.submit(self.audit_live_dns_hijack)
-            integrity = _safe(f_ig, {"verified": False, "status": "ERROR", "message": "Bütünlük okunamadı.", "version": "10.0.8", "master_sha256": "", "short_fingerprint": "", "checked_count": 0, "modified": [], "missing": [], "unexpected": []})
+            integrity = _safe(f_ig, {"verified": False, "status": "ERROR", "message": "Bütünlük okunamadı.", "version": "10.0.9", "master_sha256": "", "short_fingerprint": "", "checked_count": 0, "modified": [], "missing": [], "unexpected": []})
             code_scan = _safe(f_cs, {"clean": False, "score": 0, "scanned_files": 0, "csp_verified": False, "findings": []})
             dropper_scan = _safe(f_dr, {"clean": True, "droppers": []})
             hosts_audit = _safe(f_hs, {"clean": True, "hijacks": []})
