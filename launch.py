@@ -144,7 +144,7 @@ def main():
                 ic.icon = Image.open(img_path)
                 gq = (api.portal.last_status or {}).get("general_quota")
                 qtxt = f" • {gq['remaining_gb']:.2f} GB" if gq else ""
-                ic.title = f"GSB APEX v10.0.9 — Bağlı{qtxt}" if connected else "GSB APEX v10.0.9 — Hazır"
+                ic.title = f"GSB APEX v10.0.10 — Bağlı{qtxt}" if connected else "GSB APEX v10.0.10 — Hazır"
             except Exception:
                 pass
 
@@ -250,7 +250,7 @@ def main():
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Çıkış", quit_app),
         )
-        ic = pystray.Icon("GSB_APEX", img, "GSB APEX v10.0.9 — by Kaan", menu)
+        ic = pystray.Icon("GSB_APEX", img, "GSB APEX v10.0.10 — by Kaan", menu)
         tray_icon_ref["icon"] = ic
         ic.run()
 

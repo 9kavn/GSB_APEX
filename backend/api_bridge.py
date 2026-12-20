@@ -116,7 +116,7 @@ class GsbApexApi:
         self._cached_sec_score: int = 100
 
         # TC numbers are auto-masked via regex in MaskedLogger; never keep plaintext passwords/PINs in RAM logger._secrets!
-        self.logger.info("GSB APEX v10.0.9 (Developed by Kaan) başlatıldı.")
+        self.logger.info("GSB APEX v10.0.10 (Developed by Kaan) başlatıldı.")
         self._start_daemons()
 
     def attach_window(self, window) -> None:
@@ -1297,7 +1297,7 @@ class GsbApexApi:
         raw_gw = str(ad.get("gateway") or "")
         safe_gw = "<YEREL-GATEWAY>" if raw_gw else "--"
         lines = [
-            "=== GSB APEX v10.0.9 — MASKELİ TANILAMA RAPORU ===",
+            "=== GSB APEX v10.0.10 — MASKELİ TANILAMA RAPORU ===",
             f"Tarih           : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
             f"Aktif Bağlantı  : {safe_conn_label} | Gateway: {safe_gw}",
             f"Wi-Fi Sinyal    : %{iface.get('signal', 0)} ({iface.get('rssi', -100)} dBm) | {iface.get('band')} Ch {iface.get('channel')} | {iface.get('radio')}",
