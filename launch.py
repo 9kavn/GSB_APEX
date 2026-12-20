@@ -144,7 +144,7 @@ def main():
                 ic.icon = Image.open(img_path)
                 gq = (api.portal.last_status or {}).get("general_quota")
                 qtxt = f" • {gq['remaining_gb']:.2f} GB" if gq else ""
-                ic.title = f"GSB APEX v10.0.6 — Bağlı{qtxt}" if connected else "GSB APEX v10.0.6 — Hazır"
+                ic.title = f"GSB APEX v10.0.7 — Bağlı{qtxt}" if connected else "GSB APEX v10.0.7 — Hazır"
             except Exception:
                 pass
 
@@ -199,7 +199,10 @@ def main():
 
     def quit_app(icon=None, item=None):
         force_exit["flag"] = True
-        api.shutdown()
+        try:
+            api.shutdown()
+        except Exception:
+            pass
         ic = tray_icon_ref.get("icon")
         if ic:
             try:
@@ -223,9 +226,9 @@ def main():
         return True
 
     def quit_for_update():
-        """Guaranteed process exit for atomic EXE swap even if EdgeChromium ignores cross-thread destroy()."""
+        """Guaranteed process exit for atomic EXE swap even if EdgeChromium or storage flush stalls."""
+        threading.Timer(1.0, lambda: os._exit(0)).start()
         quit_app()
-        threading.Timer(1.2, lambda: os._exit(0)).start()
 
     window.events.closing += on_closing
     api.attach_exit_callback(quit_for_update)
@@ -247,7 +250,7 @@ def main():
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Çıkış", quit_app),
         )
-        ic = pystray.Icon("GSB_APEX", img, "GSB APEX v10.0.6 — by Kaan", menu)
+        ic = pystray.Icon("GSB_APEX", img, "GSB APEX v10.0.7 — by Kaan", menu)
         tray_icon_ref["icon"] = ic
         ic.run()
 
@@ -260,7 +263,10 @@ def main():
     else:
         webview.start(gui="edgechromium", icon=str(ico_path), debug=False, private_mode=True)
 
-    api.shutdown()
+    try:
+        api.shutdown()
+    except Exception:
+        pass
 
 
 if __name__ == "__main__":

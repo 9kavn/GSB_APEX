@@ -285,16 +285,46 @@ class VaultStorage:
         if val is not None:
             self._pin_key_buf = bytearray(val)
 
+    @staticmethod
+    def _current_user_sid() -> str:
+        """Returns the exact Windows SID (S-1-5-21-...) of the current process user, immune to locale/MS-account name mismatches."""
+        try:
+            import win32security
+            import win32api
+            tok = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32security.TOKEN_QUERY)
+            sid, _ = win32security.GetTokenInformation(tok, win32security.TokenUser)
+            return str(win32security.ConvertSidToStringSid(sid))
+        except Exception:
+            return ""
+
     def _repair_file_acl(self, path: Path) -> None:
-        """Self-heals NTFS ACL on a locked data file using pinned System32 icacls.exe."""
+        """Self-heals NTFS ACL on BOTH the parent data_dir and target/tmp files using universal Windows SIDs."""
+        import stat
         import subprocess
         try:
-            user = os.environ.get("USERNAME", "")
             icacls_bin = str(Path(os.environ.get("SystemRoot", r"C:\Windows")) / "System32" / "icacls.exe")
             flags = getattr(subprocess, "CREATE_NO_WINDOW", 0x08000000)
-            subprocess.run([icacls_bin, str(path), "/reset", "/Q"], capture_output=True, timeout=5, creationflags=flags)
-            if user:
-                subprocess.run([icacls_bin, str(path), "/grant:r", f"{user}:F", "/Q"], capture_output=True, timeout=5, creationflags=flags)
+            sid = self._current_user_sid()
+            parent = path.parent
+            parent.mkdir(parents=True, exist_ok=True)
+            # 1. Restore inheritance + grant Full Control to current user SID, Administrators, and SYSTEM on folder
+            dir_cmd = [icacls_bin, str(parent), "/inheritance:e", "/grant:r", "*S-1-5-32-544:(OI)(CI)F", "/grant:r", "*S-1-5-18:(OI)(CI)F"]
+            if sid:
+                dir_cmd.extend(["/grant:r", f"*{sid}:(OI)(CI)F"])
+            else:
+                user = os.environ.get("USERNAME", "")
+                if user:
+                    dir_cmd.extend(["/grant:r", f"{user}:(OI)(CI)F"])
+            dir_cmd.append("/Q")
+            subprocess.run(dir_cmd, capture_output=True, timeout=6, creationflags=flags)
+            # 2. Reset ACL & remove read-only bit on target file and any .tmp sibling
+            for cand in (path, path.with_suffix(path.suffix + ".tmp")):
+                if cand.exists():
+                    subprocess.run([icacls_bin, str(cand), "/reset", "/Q"], capture_output=True, timeout=5, creationflags=flags)
+                    try:
+                        os.chmod(cand, stat.S_IWRITE | stat.S_IREAD)
+                    except OSError:
+                        pass
         except Exception:
             pass
 
@@ -358,8 +388,19 @@ class VaultStorage:
             tmp.replace(path)
         except PermissionError:
             self._repair_file_acl(path)
-            tmp.write_text(text, encoding="utf-8")
-            tmp.replace(path)
+            alt_tmp = path.parent / f"{path.name}.{os.getpid()}.tmp"
+            try:
+                alt_tmp.write_text(text, encoding="utf-8")
+                alt_tmp.replace(path)
+            except PermissionError:
+                # Final fallback: write directly if replace is blocked by AV/Controlled Folder Access
+                path.write_text(text, encoding="utf-8")
+            finally:
+                try:
+                    if alt_tmp.exists():
+                        alt_tmp.unlink()
+                except OSError:
+                    pass
         # Keep atomic verified shadow backups for vault, settings, and traffic stats
         if path in (self.vault_path, self.settings_path, self.stats_path):
             bak_path = self.vault_backup_path if path == self.vault_path else path.with_suffix(path.suffix + ".bak")

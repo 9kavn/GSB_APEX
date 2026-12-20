@@ -165,7 +165,7 @@ class SecurityGuardEngine:
         master = self._compute_master_hash(file_hashes)
         payload = {
             "product": "GSB APEX",
-            "version": "10.0.6",
+            "version": "10.0.7",
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "algorithm": "SHA-256",
             "file_count": len(file_hashes),
@@ -196,7 +196,7 @@ class SecurityGuardEngine:
                     "verified": False,
                     "status": "TAMPER_ALERT",
                     "message": "KRİTİK: Çalışan GSB_APEX.exe'nin SHA-256 özeti yanındaki SHA256SUMS.txt ile EŞLEŞMİYOR!",
-                    "version": "10.0.6",
+                    "version": "10.0.7",
                     "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     "master_sha256": exe_sha,
                     "short_fingerprint": exe_sha[:16].upper(),
@@ -212,7 +212,7 @@ class SecurityGuardEngine:
                 "verified": bool(exe_sha),
                 "status": "VERIFIED" if sums_matched is True else ("HASH_READY" if exe_sha else "TAMPER_ALERT"),
                 "message": msg,
-                "version": "10.0.6",
+                "version": "10.0.7",
                 "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "master_sha256": exe_sha,
                 "short_fingerprint": exe_sha[:16].upper() if exe_sha else "",
@@ -469,28 +469,64 @@ class SecurityGuardEngine:
             pass
         return {"clean": len(suspicious) == 0, "total": total, "suspicious": suspicious}
 
+    @staticmethod
+    def _current_user_sid() -> str:
+        """Returns the exact Windows SID (S-1-5-21-...) for the active user token (safe on MS accounts & all locales)."""
+        try:
+            import win32security
+            import win32api
+            tok = win32security.OpenProcessToken(win32api.GetCurrentProcess(), win32security.TOKEN_QUERY)
+            sid, _ = win32security.GetTokenInformation(tok, win32security.TokenUser)
+            return str(win32security.ConvertSidToStringSid(sid))
+        except Exception:
+            return ""
+
     def harden_vault_permissions(self) -> dict:
         """
-        Restricts the AppData vault folder to the current Windows user + SYSTEM only.
-        CRITICAL: Never combine /T with (OI)(CI)F on Windows icacls, because /inheritance:r /T strips
-        file ACEs while (OI)(CI) only applies to directories — leaving files unreadable!
-        Instead: harden the folder itself with (OI)(CI)F, then /reset each child file so it cleanly
-        inherits the folder's user-only ACL.
+        Restricts the AppData vault folder to the current Windows user SID + Administrators + SYSTEM only.
+        Uses universal language-independent SIDs (*S-1-5-18, *S-1-5-32-544, and exact TokenUser SID)
+        and self-verifies writeability (auto-rolling back to /inheritance:e if write test ever fails).
         """
         try:
             self.data_dir.mkdir(parents=True, exist_ok=True)
+            user_sid = self._current_user_sid()
             user = os.environ.get("USERNAME", "")
-            if not user:
-                return {"ok": False, "message": "USERNAME alınamadı"}
+            if not user_sid:
+                # Never strip inheritance if we cannot resolve the exact user SID (prevents MS-account lockout!)
+                return {"ok": False, "message": "Kullanıcı SID alınamadı — güvenli varsayılan izinler korundu"}
             rc, out = _run_hidden(
-                ["icacls", str(self.data_dir), "/inheritance:r", "/grant:r", f"{user}:(OI)(CI)F", "/grant:r", "SYSTEM:(OI)(CI)F", "/Q"],
+                [
+                    "icacls", str(self.data_dir),
+                    "/inheritance:r",
+                    "/grant:r", f"*{user_sid}:(OI)(CI)F",
+                    "/grant:r", "*S-1-5-32-544:(OI)(CI)F",
+                    "/grant:r", "*S-1-5-18:(OI)(CI)F",
+                    "/Q",
+                ],
                 timeout=8,
             )
             # Ensure every existing file inside data_dir cleanly inherits the hardened folder ACL
             for child in self.data_dir.iterdir():
                 if child.is_file():
                     _run_hidden(["icacls", str(child), "/reset", "/Q"], timeout=5)
-            # Self-verify readability of vault file if present
+            # Mandatory read+write self-verification (rolls back immediately if folder became unwritable!)
+            probe = self.data_dir / f".acl_probe_{os.getpid()}.tmp"
+            try:
+                probe.write_text("ok", encoding="utf-8")
+                probe.unlink(missing_ok=True)
+            except OSError as we:
+                _run_hidden(
+                    [
+                        "icacls", str(self.data_dir),
+                        "/inheritance:e",
+                        "/grant:r", f"*{user_sid}:(OI)(CI)F",
+                        "/grant:r", "*S-1-5-32-544:(OI)(CI)F",
+                        "/grant:r", "*S-1-5-18:(OI)(CI)F",
+                        "/Q",
+                    ],
+                    timeout=8,
+                )
+                return {"ok": False, "message": f"Yazma testi başarısız, izinler geri alındı: {we}"}
             vp = self.data_dir / "vault.dpapi.json"
             if vp.exists():
                 with open(vp, "rb") as _chk:
@@ -576,7 +612,7 @@ class SecurityGuardEngine:
             f_pr = ex.submit(self.inspect_self_process_security)
             f_px = ex.submit(self.audit_windows_proxy_mitm)
             f_dn = ex.submit(self.audit_live_dns_hijack)
-            integrity = _safe(f_ig, {"verified": False, "status": "ERROR", "message": "Bütünlük okunamadı.", "version": "10.0.6", "master_sha256": "", "short_fingerprint": "", "checked_count": 0, "modified": [], "missing": [], "unexpected": []})
+            integrity = _safe(f_ig, {"verified": False, "status": "ERROR", "message": "Bütünlük okunamadı.", "version": "10.0.7", "master_sha256": "", "short_fingerprint": "", "checked_count": 0, "modified": [], "missing": [], "unexpected": []})
             code_scan = _safe(f_cs, {"clean": False, "score": 0, "scanned_files": 0, "csp_verified": False, "findings": []})
             dropper_scan = _safe(f_dr, {"clean": True, "droppers": []})
             hosts_audit = _safe(f_hs, {"clean": True, "hijacks": []})

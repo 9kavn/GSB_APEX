@@ -981,6 +981,36 @@ class TestGsbApexFortressSuite(unittest.TestCase):
             self.assertFalse(res2["clean"])
             self.assertEqual(res2["droppers"][0]["file"], "evil_drop.ps1")
 
+    def test_44_sid_acl_hardening_and_readonly_save_self_heal(self):
+        """SID-based ACL hardening must pass write-probe cleanly, and read-only locked JSON must self-heal on save."""
+        import os
+        import stat
+        from backend import security_guard as sg
+
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            st = VaultStorage(d)
+            eng = sg.SecurityGuardEngine(Path(__file__).resolve().parent.parent, d, MaskedLogger())
+            sid = eng._current_user_sid()
+            self.assertTrue(sid.startswith("S-1-"), f"Expected valid Windows SID, got: {sid!r}")
+            res = eng.harden_vault_permissions()
+            self.assertTrue(res["ok"], f"SID ACL hardening failed: {res}")
+            # Simulate read-only / locked traffic_stats.json & .tmp file
+            st.flush_traffic_stats()
+            tmp_locked = st.stats_path.with_suffix(st.stats_path.suffix + ".tmp")
+            tmp_locked.write_text("stale", encoding="utf-8")
+            os.chmod(st.stats_path, stat.S_IREAD)
+            os.chmod(tmp_locked, stat.S_IREAD)
+            try:
+                st.record_test_result("cinema", {"grade": "A", "bloat_ms": 5.0, "mbps": 40.0})
+                hist = st.get_test_history("cinema")
+                self.assertEqual(len(hist), 1)
+                self.assertEqual(hist[0]["grade"], "A")
+            finally:
+                for p in (st.stats_path, tmp_locked):
+                    if p.exists():
+                        os.chmod(p, stat.S_IWRITE | stat.S_IREAD)
+
 
 if __name__ == "__main__":
     unittest.main()
