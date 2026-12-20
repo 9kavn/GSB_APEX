@@ -1,4 +1,4 @@
-# GSB APEX v10.0 — Developed by 9kavn
+# GSB APEX v10.0.1 — Developed by 9kavn
 
 Windows 10/11 için geliştirilmiş, açık kaynaklı, **sıfır telemetrili**, yerel kriptografili **Evrensel GSB Wi-Fi, 3-Kaynaklı RF Modem Radarı, Oyun & Sinema Bufferbloat Laboratuvarı ve Ağ Hızlandırma Komuta Merkezi**.
 
@@ -50,7 +50,7 @@ Intel, Realtek, MediaTek ve Qualcomm/Killer Wi-Fi kartlarında dinamik NDIS `enu
    ```
    Çıkan değerin `SHA256SUMS.txt` içindeki değerle birebir aynı olduğunu onaylayın.
 3. Çalıştırın (TCP/MTU/Wi-Fi donanım ayarları için Yönetici izni ister).
-   > **Windows SmartScreen Notu:** Açık kaynak ücretsiz derlemelerde ücretli EV sertifikası bulunmadığı için ilk açılışta *"Windows bilgisayarınızı korudu"* penceresi çıkabilir. Resmi GitHub Releases'tan indirdiyseniz ve SHA-256 eşleşiyorsa **Ek bilgi → Yine de çalıştır** seçebilirsiniz.
+   > **Windows SmartScreen Notu (İmzasız EXE):** `GSB_APEX.exe` açık kaynaklı ve ücretli kod imzalama (EV) sertifikası olmadan derlendiği için ilk açılışta *"Windows bilgisayarınızı korudu"* uyarısı çıkabilir. Dosyayı yalnızca resmi GitHub Releases sayfasından indirdiyseniz ve `SHA256SUMS.txt` / Build Provenance Attestation doğrulaması eşleşiyorsa **Ek bilgi → Yine de çalıştır** seçeneğini kullanabilirsiniz.
 
 ### Seçenek B — Kaynak Koddan Çalıştırma (Python 3.11+)
 ```powershell

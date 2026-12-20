@@ -13,7 +13,7 @@ from urllib.parse import urljoin, urlparse
 import requests
 
 
-APP_VERSION = "10.0.0"
+APP_VERSION = "10.0.1"
 GITHUB_REPO = "9kavn/GSB_APEX"
 VERSION_JSON_URL = "https://github.com/9kavn/GSB_APEX/releases/latest/download/version.json"
 RELEASES_PAGE_URL = "https://github.com/9kavn/GSB_APEX/releases"

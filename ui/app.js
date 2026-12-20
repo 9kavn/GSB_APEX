@@ -1,4 +1,4 @@
-/* GSB APEX v10.0 — Developed by Kaan */
+/* GSB APEX v10.0.1 — Developed by Kaan */
 const state = {
   tab: "dashboard",
   dashboard: null,
@@ -1048,7 +1048,7 @@ async function loadSecurityReport() {
 
   $("secHeroCard").classList.toggle("tamper", !allClean);
   $("secIntegrityTitle").textContent = allClean
-    ? `✅ Yerel Güvenlik ve Ağ Denetimleri Geçti (v${ig.version || "10.0"})`
+    ? `✅ Yerel Güvenlik ve Ağ Denetimleri Geçti (v${ig.version || "10.0.1"})`
     : "🚨 GÜVENLİK UYARISI: Bütünlük, Proxy/DNS Hijack, ARP MITM veya Kural İhlali!";
   $("secIntegrityMsg").textContent = ig.message || "";
   $("secOverallScorePill").textContent = `SKOR: ${rep.overall_score ?? 0}/100`;
