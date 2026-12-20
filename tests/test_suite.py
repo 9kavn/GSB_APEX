@@ -1011,6 +1011,67 @@ class TestGsbApexFortressSuite(unittest.TestCase):
                     if p.exists():
                         os.chmod(p, stat.S_IWRITE | stat.S_IREAD)
 
+    def test_45_updater_live_progress_and_tcp_motor_presets(self):
+        """Updater must track live MB/percentage progress; TCP motor presets must map all profiles cleanly."""
+        import hashlib
+        from unittest.mock import patch
+        from backend.updater import AppUpdater
+        from backend.net_booster import NetworkBoosterEngine
+
+        payload = b"Z" * 524_288  # 0.5 MB
+        good_sha = hashlib.sha256(payload).hexdigest()
+
+        class _ChunkResp:
+            status_code = 200
+            headers = {"Content-Length": str(len(payload))}
+            _gsb_session = None
+
+            def iter_content(self, chunk_size=65536):
+                for off in range(0, len(payload), 65536):
+                    yield payload[off:off + 65536]
+
+            def close(self):
+                pass
+
+        with tempfile.TemporaryDirectory() as td:
+            fake_exe = Path(td) / "GSB_APEX.exe"
+            fake_exe.write_bytes(b"OLD")
+            upd = AppUpdater(MaskedLogger())
+            upd._safe_get = lambda url, timeout=30.0, stream=True: _ChunkResp()
+            res = upd.download_and_verify(
+                meta={
+                    "update_available": True,
+                    "download_url": "https://release-assets.githubusercontent.com/asset/GSB_APEX.exe",
+                    "sha256": good_sha,
+                    "size_bytes": len(payload),
+                },
+                target_exe=fake_exe,
+            )
+            self.assertTrue(res["ok"])
+            prog = upd.get_progress()
+            self.assertEqual(prog["stage"], "swapping")
+            self.assertGreaterEqual(prog["pct"], 95)
+            self.assertGreater(prog["downloaded_mb"], 0.4)
+
+            # Verify all TCP motor presets exist and map cleanly
+            for key in ("bbr2_general", "bbr2_cinema", "bbr2_download", "bbr2_mobile", "cubic_gaming", "cubic_study", "cubic", "ctcp"):
+                self.assertIn(key, NetworkBoosterEngine.TCP_MOTOR_PRESETS)
+
+            eng = NetworkBoosterEngine(MaskedLogger(), VaultStorage(Path(td)))
+            calls = []
+            def _fake_run(cmd, timeout=10):
+                calls.append(cmd)
+                if "show" in cmd:
+                    return 0, "Tıkanıklık Denetimi Sağlayıcısı   : bbr2\n"
+                return 0, "Tamam."
+            with patch("backend.net_booster.is_admin", return_value=True), \
+                 patch.object(eng, "supports_bbr2", return_value=True), \
+                 patch("backend.net_booster._run", side_effect=_fake_run):
+                r = eng.set_congestion_provider("bbr2_download")
+            self.assertTrue(r["ok"])
+            self.assertEqual(r["provider"], "bbr2")
+            self.assertTrue(any("ecncapability=enabled" in " ".join(c) for c in calls))
+
 
 if __name__ == "__main__":
     unittest.main()

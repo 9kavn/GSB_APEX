@@ -116,7 +116,7 @@ class GsbApexApi:
         self._cached_sec_score: int = 100
 
         # TC numbers are auto-masked via regex in MaskedLogger; never keep plaintext passwords/PINs in RAM logger._secrets!
-        self.logger.info("GSB APEX v10.0.7 (Developed by Kaan) başlatıldı.")
+        self.logger.info("GSB APEX v10.0.8 (Developed by Kaan) başlatıldı.")
         self._start_daemons()
 
     def attach_window(self, window) -> None:
@@ -167,7 +167,10 @@ class GsbApexApi:
             if self.storage.get_settings().get("auto_check_updates", True):
                 def _boot_update_check():
                     try:
-                        self.updater.check_for_updates(timeout=4.0)
+                        res = self.updater.check_for_updates(timeout=4.5)
+                        # If cold-boot Wi-Fi/portal wasn't ready yet, retry once after 12s
+                        if not res.get("ok") and not self._stop_evt.wait(12.0):
+                            self.updater.check_for_updates(timeout=5.0)
                     except Exception as e:
                         self.logger.warn(f"Açılış güncelleme kontrolü atlandı ({type(e).__name__}).")
                 threading.Thread(target=_boot_update_check, daemon=True, name="ApexUpdateCheck").start()
@@ -1294,7 +1297,7 @@ class GsbApexApi:
         raw_gw = str(ad.get("gateway") or "")
         safe_gw = "<YEREL-GATEWAY>" if raw_gw else "--"
         lines = [
-            "=== GSB APEX v10.0.7 — MASKELİ TANILAMA RAPORU ===",
+            "=== GSB APEX v10.0.8 — MASKELİ TANILAMA RAPORU ===",
             f"Tarih           : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
             f"Aktif Bağlantı  : {safe_conn_label} | Gateway: {safe_gw}",
             f"Wi-Fi Sinyal    : %{iface.get('signal', 0)} ({iface.get('rssi', -100)} dBm) | {iface.get('band')} Ch {iface.get('channel')} | {iface.get('radio')}",
@@ -1517,7 +1520,11 @@ class GsbApexApi:
             "can_auto_swap": bool(getattr(sys, "frozen", False)),
         }
         st["dismissed"] = self._update_dismissed
+        st["progress"] = self.updater.get_progress()
         return st
+
+    def get_update_progress(self) -> dict:
+        return self.updater.get_progress()
 
     def check_updates_now(self) -> dict:
         self._update_dismissed = False

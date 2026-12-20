@@ -656,12 +656,57 @@ class NetworkBoosterEngine:
         self._driver_caps_cache.pop(adapter_name, None)
         return rc == 0
 
+    TCP_MOTOR_PRESETS = {
+        "bbr2_general": {
+            "provider": "bbr2",
+            "label": "BBR2 • Genel Hızlı (Günlük)",
+            "globals": ["autotuninglevel=normal", "rss=enabled", "fastopen=enabled", "ecncapability=disabled", "hystart=enabled", "prr=enabled"],
+        },
+        "bbr2_cinema": {
+            "provider": "bbr2",
+            "label": "BBR2 • Dizi & Film (Akış)",
+            "globals": ["autotuninglevel=normal", "rss=enabled", "fastopen=enabled", "ecncapability=disabled", "hystart=enabled", "prr=enabled"],
+        },
+        "bbr2_download": {
+            "provider": "bbr2",
+            "label": "BBR2 • Yüksek İndirme (ECN Açık)",
+            "globals": ["autotuninglevel=normal", "rss=enabled", "fastopen=enabled", "ecncapability=enabled", "hystart=enabled", "prr=enabled"],
+        },
+        "bbr2_mobile": {
+            "provider": "bbr2",
+            "label": "BBR2 • Mobil Hotspot (4G/5G)",
+            "globals": ["autotuninglevel=normal", "rss=enabled", "fastopen=enabled", "ecncapability=disabled"],
+        },
+        "cubic_gaming": {
+            "provider": "cubic",
+            "label": "CUBIC • Oyun (Düşük Ping)",
+            "globals": ["autotuninglevel=normal", "rss=enabled", "fastopen=enabled", "ecncapability=disabled"],
+        },
+        "cubic_study": {
+            "provider": "cubic",
+            "label": "CUBIC • Ders & Toplantı (Kararlı)",
+            "globals": ["autotuninglevel=normal", "rss=enabled", "ecncapability=disabled"],
+        },
+        "cubic": {
+            "provider": "cubic",
+            "label": "CUBIC • Windows Standart",
+            "globals": ["autotuninglevel=normal", "ecncapability=disabled"],
+        },
+        "ctcp": {
+            "provider": "ctcp",
+            "label": "CTCP • Win10 / Eski Sistem Yedeği",
+            "globals": ["autotuninglevel=normal", "rss=enabled", "ecncapability=disabled"],
+        },
+    }
+
     def set_congestion_provider(self, provider: str) -> dict:
         if not is_admin():
             return {"ok": False, "message": "TCP tıkanıklık motoru için Yönetici yetkisi gerekir."}
-        prov = (provider or "cubic").lower()
-        if prov not in ("bbr2", "cubic", "default"):
-            return {"ok": False, "message": "Desteklenen değerler: bbr2, cubic, default."}
+        raw = (provider or "cubic").strip().lower()
+        preset = self.TCP_MOTOR_PRESETS.get(raw)
+        prov = preset["provider"] if preset else raw
+        if prov not in ("bbr2", "cubic", "ctcp", "default"):
+            return {"ok": False, "message": "Desteklenen değerler: bbr2, cubic, ctcp, default veya profil ön ayarları."}
 
         if prov == "bbr2" and not self.supports_bbr2():
             prov = "cubic"
@@ -674,6 +719,9 @@ class NetworkBoosterEngine:
                 _run(["netsh", "int", "tcp", "set", "supplemental", "Template=Internet", "CongestionProvider=cubic"])
                 return {"ok": False, "verified": False, "provider": "cubic", "message": "BBR2 desteklenmedi, CUBIC aktif."}
             return {"ok": False, "verified": False, "message": out1}
+
+        if preset and preset.get("globals"):
+            _run(["netsh", "int", "tcp", "set", "global", *preset["globals"]])
 
         # Post-apply verification via `netsh int tcp show supplemental` (prevents silent fallback!)
         rc_v, out_v = _run(["netsh", "int", "tcp", "show", "supplemental"])
@@ -693,8 +741,9 @@ class NetworkBoosterEngine:
         with ThreadPoolExecutor(max_workers=2) as ex:
             ex.submit(_run, ["netsh", "int", "ipv4", "set", "global", f"loopbacklargemtu={loop_val}"])
             ex.submit(_run, ["netsh", "int", "ipv6", "set", "global", f"loopbacklargemtu={loop_val}"])
-        self.logger.boost(f"TCP Tıkanıklık Motoru: {prov.upper()} ayarlandı ({'doğrulandı' if verified else 'uygulandı'}).")
-        return {"ok": True, "verified": verified, "provider": actual or prov}
+        lbl = preset["label"] if preset else prov.upper()
+        self.logger.boost(f"TCP Tıkanıklık Motoru: {lbl} ayarlandı ({'doğrulandı' if verified else 'uygulandı'}).")
+        return {"ok": True, "verified": verified, "provider": actual or prov, "preset": raw}
 
     def set_dosvc_paused(self, pause: bool) -> dict:
         if not is_admin():

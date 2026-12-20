@@ -1,4 +1,4 @@
-# GSB APEX v10.0.7 — Güvenlik & Bütünlük Politikası (SECURITY.md)
+# GSB APEX v10.0.8 — Güvenlik & Bütünlük Politikası (SECURITY.md)
 
 Resmi kaynak deposu: `https://github.com/9kavn/GSB_APEX`
 

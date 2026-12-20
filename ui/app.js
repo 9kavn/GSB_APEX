@@ -1,4 +1,4 @@
-/* GSB APEX v10.0.7 — Developed by Kaan */
+/* GSB APEX v10.0.8 — Developed by Kaan */
 const state = {
   tab: "dashboard",
   dashboard: null,
@@ -292,6 +292,19 @@ function syncDemoButton(on) {
   btn.textContent = on ? "Anonim: AÇIK" : "Anonim";
 }
 
+function renderUpdateProgress(prog) {
+  const wrap = $("updProgressWrap");
+  if (!wrap) return;
+  if (!prog || (!prog.active && prog.stage !== "swapping")) {
+    wrap.style.display = "none";
+    return;
+  }
+  wrap.style.display = "flex";
+  const pct = Math.max(2, Math.min(100, Number(prog.pct) || 0));
+  $("updProgressBar").style.width = `${pct}%`;
+  $("updProgressTxt").textContent = prog.message || `İndiriliyor... %${pct}`;
+}
+
 function renderUpdateBanner(upd) {
   const box = $("globalUpdateBanner");
   if (!box) return;
@@ -302,6 +315,7 @@ function renderUpdateBanner(upd) {
   $("updVerBadge").textContent = `Yeni Sürüm: ${upd.latest_version || ""}`;
   $("updSizeLabel").textContent = upd.size_mb ? `~${upd.size_mb} MB` : "SHA-256 Doğrulamalı";
   $("updNotesText").textContent = upd.notes || "Resmi GitHub sürümü mevcut (SHA-256 doğrulamalı).";
+  if (upd.progress) renderUpdateProgress(upd.progress);
   box.style.display = "block";
 }
 
@@ -855,7 +869,23 @@ function renderBooster(res) {
 
   document.querySelectorAll("[data-boost-toggle]").forEach((inp) => (inp.checked = !!st[inp.dataset.boostToggle]));
   $("meteredSsidDesc").textContent = `Aktif Wi-Fi (${st.active_ssid || "GSBWIFI"}) üzerinde Windows Update ve Store indirmelerini keser.`;
-  $("selCongestion").value = (st.congestion_provider || "cubic").toLowerCase() === "bbr2" ? "bbr2" : "cubic";
+  const cong = (st.congestion_provider || "cubic").toLowerCase();
+  const prof = (st.active_profile || "balanced").toLowerCase();
+  const ecnOn = (st.tcp_ecn || "").toLowerCase().includes("enable") || (st.tcp_ecn || "").toLowerCase().includes("etkin");
+  let selVal = "cubic";
+  if (cong === "bbr2") {
+    if (prof === "download" || ecnOn) selVal = "bbr2_download";
+    else if (prof === "mobile") selVal = "bbr2_mobile";
+    else if (prof === "cinema") selVal = "bbr2_cinema";
+    else selVal = "bbr2_general";
+  } else if (cong === "ctcp") {
+    selVal = "ctcp";
+  } else {
+    if (prof === "gaming") selVal = "cubic_gaming";
+    else if (prof === "study") selVal = "cubic_study";
+    else selVal = "cubic";
+  }
+  $("selCongestion").value = selVal;
   $("selPrefBand").value = st.preferred_band_val ?? "2";
   $("selRoam").value = st.roam_aggressiveness_val ?? "0";
   $("valPrefBand").textContent = `Bant: ${st.preferred_band} • Dolaşım: ${st.roam_aggressiveness}`;
@@ -1080,8 +1110,8 @@ async function loadSecurityReport() {
   $("secIntegrityTitle").textContent = !allClean
     ? "🚨 GÜVENLİK UYARISI: Bütünlük, Proxy/DNS Hijack, ARP MITM veya Kural İhlali!"
     : hasUnverified
-      ? `ℹ Yerel Denetimler Tamamlandı (Bazı ağ komutları doğrulanamadı — v${ig.version || "10.0.7"})`
-      : `✅ Yerel Güvenlik ve Ağ Denetimleri Geçti (v${ig.version || "10.0.7"})`;
+      ? `ℹ Yerel Denetimler Tamamlandı (Bazı ağ komutları doğrulanamadı — v${ig.version || "10.0.8"})`
+      : `✅ Yerel Güvenlik ve Ağ Denetimleri Geçti (v${ig.version || "10.0.8"})`;
   $("secIntegrityMsg").textContent = ig.message || "";
   $("secOverallScorePill").textContent = `SKOR: ${rep.overall_score ?? 0}/100`;
   $("secOverallScorePill").className = !allClean ? "pill err mono" : hasUnverified ? "pill warn mono" : "pill mono";
@@ -1496,7 +1526,17 @@ function bindEvents() {
     if (r.ok) { renderBooster({ state: r.state, active_apps: state.booster?.active_apps || [] }); toast("Ayar güncellendi!"); }
     else { e.target.checked = !e.target.checked; toast(r.message || "Hata", "err"); }
   }));
-  $("selCongestion").addEventListener("change", async (e) => { const r = await api().toggle_boost_setting("congestion_provider", e.target.value); if (r.ok) { renderBooster({ state: r.state, active_apps: state.booster?.active_apps || [] }); toast(`TCP motoru: ${e.target.value.toUpperCase()}`); } });
+  $("selCongestion").addEventListener("change", async (e) => {
+    const sel = e.target;
+    const lbl = sel.options[sel.selectedIndex]?.textContent || sel.value.toUpperCase();
+    const r = await api().toggle_boost_setting("congestion_provider", sel.value);
+    if (r.ok) {
+      renderBooster({ state: r.state, active_apps: state.booster?.active_apps || [] });
+      toast(`TCP motoru uygulandı: ${lbl}`);
+    } else {
+      toast(r.message || "TCP motoru değiştirilemedi.", "warn");
+    }
+  });
   $("selPrefBand").addEventListener("change", async (e) => { const r = await api().toggle_boost_setting("RoamingPreferredBandType", e.target.value); if (r.ok) { renderBooster({ state: r.state, active_apps: state.booster?.active_apps || [] }); toast("Bant güncellendi!"); } });
   $("selRoam").addEventListener("change", async (e) => { const r = await api().toggle_boost_setting("RoamAggressiveness", e.target.value); if (r.ok) { renderBooster({ state: r.state, active_apps: state.booster?.active_apps || [] }); toast("Dolaşım güncellendi!"); } });
   $("btnFindMtu").addEventListener("click", async () => {
@@ -1773,13 +1813,32 @@ function bindEvents() {
   });
   if ($("btnUpdInstall")) $("btnUpdInstall").addEventListener("click", async () => {
     const b = $("btnUpdInstall");
-    b.disabled = true; b.textContent = "İndiriliyor & Doğrulanıyor...";
+    b.disabled = true; b.textContent = "İndiriliyor...";
+    renderUpdateProgress({ active: true, stage: "downloading", pct: 4, message: "Güncelleme başlatılıyor..." });
+    const progTimer = setInterval(async () => {
+      try {
+        const p = await api().get_update_progress();
+        renderUpdateProgress(p);
+        if (p && p.stage === "verifying") b.textContent = "Doğrulanıyor...";
+        else if (p && p.stage === "swapping") b.textContent = "Yeniden Başlatılıyor...";
+      } catch (_) {}
+    }, 250);
     try {
       const r = await api().apply_app_update();
-      if (r && r.ok) toast(r.message || "Güncelleme doğrulandı, yeniden başlatılıyor...");
-      else toast((r && r.message) || "Güncelleme uygulanamadı.", r && r.source_mode ? "warn" : "err");
-    } finally {
+      if (r && r.ok) {
+        renderUpdateProgress({ active: true, stage: "swapping", pct: 100, message: "Güncelleme doğrulandı — uygulama kapatılıp yeni sürüm başlatılıyor..." });
+        toast(r.message || "Güncelleme doğrulandı, yeniden başlatılıyor...");
+      } else {
+        renderUpdateProgress({ active: false, stage: "error" });
+        toast((r && r.message) || "Güncelleme uygulanamadı.", r && r.source_mode ? "warn" : "err");
+        b.disabled = false; b.textContent = "Güncelle";
+      }
+    } catch (e) {
+      renderUpdateProgress({ active: false, stage: "error" });
+      toast(`Güncelleme hatası: ${(e && e.message) || "Bağlantı hatası."}`, "err");
       b.disabled = false; b.textContent = "Güncelle";
+    } finally {
+      clearInterval(progTimer);
     }
   });
 

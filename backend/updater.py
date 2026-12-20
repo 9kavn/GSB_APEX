@@ -13,7 +13,7 @@ from urllib.parse import urljoin, urlparse, urlsplit
 import requests
 
 
-APP_VERSION = "10.0.7"
+APP_VERSION = "10.0.8"
 GITHUB_REPO = "9kavn/GSB_APEX"
 VERSION_JSON_URL = "https://github.com/9kavn/GSB_APEX/releases/latest/download/version.json"
 RELEASES_PAGE_URL = "https://github.com/9kavn/GSB_APEX/releases"
@@ -218,6 +218,7 @@ def build_swap_ps1_script() -> str:
         "    }\r\n"
         "    Write-SwapLog 'swap_ok'\r\n"
         "    if ($relaunch -and (Test-Path -LiteralPath $target)) {\r\n"
+        "        Start-Sleep -Milliseconds 350\r\n"
         "        $workDir = Split-Path -Parent $target\r\n"
         "        Start-Process -FilePath $target -WorkingDirectory $workDir\r\n"
         "        Write-SwapLog 'relaunch_ok'\r\n"
@@ -280,8 +281,36 @@ class AppUpdater:
         self.version_url = version_url
         self.public_key_b64 = public_key_b64
         self._lock = threading.Lock()
+        self._progress_lock = threading.Lock()
+        self._progress: dict = {
+            "active": False,
+            "stage": "idle",
+            "downloaded_mb": 0.0,
+            "total_mb": 0.0,
+            "pct": 0,
+            "message": "",
+        }
         self.last_check: dict | None = None
         self._busy = False
+
+    def _set_progress(self, *, active: bool, stage: str, downloaded_bytes: int = 0, total_bytes: int = 0, pct: int | None = None, message: str = "") -> None:
+        dl_mb = round(max(0, downloaded_bytes) / (1024 * 1024), 2)
+        tot_mb = round(max(0, total_bytes) / (1024 * 1024), 2)
+        if pct is None:
+            pct = int(min(94, round((downloaded_bytes / total_bytes) * 94))) if total_bytes > 0 else 0
+        with self._progress_lock:
+            self._progress = {
+                "active": bool(active),
+                "stage": stage,
+                "downloaded_mb": dl_mb,
+                "total_mb": tot_mb,
+                "pct": max(0, min(100, int(pct))),
+                "message": message,
+            }
+
+    def get_progress(self) -> dict:
+        with self._progress_lock:
+            return dict(self._progress)
 
     def _safe_get(self, url: str, timeout: float = 4.0, stream: bool = False, max_redirects: int = 5) -> requests.Response:
         if not is_allowed_update_url(url):
@@ -480,11 +509,25 @@ class AppUpdater:
         tmp_path = target_exe.parent / f"{target_exe.name}.download.{os.getpid()}.tmp"
         staged_path = target_exe.parent / f"{target_exe.name}.new"
         resp = None
+        expected_total = 0
+        try:
+            expected_total = max(0, int(info.get("size_bytes") or 0))
+        except Exception:
+            expected_total = 0
+        self._set_progress(active=True, stage="downloading", downloaded_bytes=0, total_bytes=expected_total, pct=2, message="Güncelleme sunucusuna bağlanılıyor...")
         try:
             target_exe.parent.mkdir(parents=True, exist_ok=True)
             resp = self._safe_get(download_url, timeout=timeout, stream=True)
             if resp.status_code != 200:
+                self._set_progress(active=False, stage="error", message=f"HTTP {resp.status_code}")
                 return {"ok": False, "error": f"http_{resp.status_code}", "message": f"Güncelleme indirilemedi (HTTP {resp.status_code})."}
+
+            try:
+                cl = int(resp.headers.get("Content-Length") or 0)
+                if cl > 0:
+                    expected_total = cl
+            except Exception:
+                pass
 
             hasher = hashlib.sha256()
             total = 0
@@ -497,13 +540,36 @@ class AppUpdater:
                         raise ValueError("Dosya boyutu güvenlik sınırını (200 MB) aştı.")
                     hasher.update(chunk)
                     fh.write(chunk)
+                    dl_mb = total / (1024 * 1024)
+                    if expected_total > 0:
+                        tot_mb = expected_total / (1024 * 1024)
+                        pct_dl = min(94, int(round((total / expected_total) * 94)))
+                        self._set_progress(
+                            active=True,
+                            stage="downloading",
+                            downloaded_bytes=total,
+                            total_bytes=expected_total,
+                            pct=pct_dl,
+                            message=f"İndiriliyor: {dl_mb:.1f} / {tot_mb:.1f} MB (%{min(99, int(round((total / expected_total) * 100)))})",
+                        )
+                    else:
+                        self._set_progress(
+                            active=True,
+                            stage="downloading",
+                            downloaded_bytes=total,
+                            total_bytes=0,
+                            pct=35,
+                            message=f"İndiriliyor: {dl_mb:.1f} MB",
+                        )
 
+            self._set_progress(active=True, stage="verifying", downloaded_bytes=total, total_bytes=max(total, expected_total), pct=96, message="SHA-256 bütünlüğü doğrulanıyor...")
             actual_sha = hasher.hexdigest().lower()
             if actual_sha != expected_sha:
                 try:
                     tmp_path.unlink(missing_ok=True)
                 except Exception:
                     pass
+                self._set_progress(active=False, stage="error", message="SHA-256 doğrulaması başarısız!")
                 if self.logger:
                     self.logger.error(f"Güncelleme SHA-256 uyuşmazlığı! Beklenen={expected_sha[:16]}.. Alınan={actual_sha[:16]}..")
                 return {
@@ -518,11 +584,13 @@ class AppUpdater:
                     tmp_path.unlink(missing_ok=True)
                 except Exception:
                     pass
+                self._set_progress(active=False, stage="error", message=sig_msg)
                 return {"ok": False, "error": "ed25519_failed", "message": sig_msg}
 
             if staged_path.exists():
                 staged_path.unlink(missing_ok=True)
             os.replace(str(tmp_path), str(staged_path))
+            self._set_progress(active=True, stage="swapping", downloaded_bytes=total, total_bytes=total, pct=99, message="Doğrulandı — kapatılıp yeni sürüm başlatılıyor...")
             if self.logger:
                 self.logger.success(f"Güncelleme indirildi ve SHA-256 doğrulandı ({round(total / (1024 * 1024), 2)} MB).")
             return {
@@ -539,6 +607,7 @@ class AppUpdater:
             except Exception:
                 pass
             clean_err = _sanitize_error_for_log(e) or type(e).__name__
+            self._set_progress(active=False, stage="error", message=clean_err)
             if self.logger:
                 self.logger.warn(f"Güncelleme indirme hatası ({type(e).__name__}): {clean_err}")
             return {"ok": False, "error": "download_failed", "message": f"Güncelleme indirme hatası: {clean_err}"}
