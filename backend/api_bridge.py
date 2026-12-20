@@ -116,7 +116,7 @@ class GsbApexApi:
         self._cached_sec_score: int = 100
 
         # TC numbers are auto-masked via regex in MaskedLogger; never keep plaintext passwords/PINs in RAM logger._secrets!
-        self.logger.info("GSB APEX v10.0.4 (Developed by Kaan) başlatıldı.")
+        self.logger.info("GSB APEX v10.0.5 (Developed by Kaan) başlatıldı.")
         self._start_daemons()
 
     def attach_window(self, window) -> None:
@@ -1285,7 +1285,7 @@ class GsbApexApi:
         raw_gw = str(ad.get("gateway") or "")
         safe_gw = "<YEREL-GATEWAY>" if raw_gw else "--"
         lines = [
-            "=== GSB APEX v10.0.4 — MASKELİ TANILAMA RAPORU ===",
+            "=== GSB APEX v10.0.5 — MASKELİ TANILAMA RAPORU ===",
             f"Tarih           : {datetime.now().strftime('%Y-%m-%d %H:%M:%S')}",
             f"Aktif Bağlantı  : {safe_conn_label} | Gateway: {safe_gw}",
             f"Wi-Fi Sinyal    : %{iface.get('signal', 0)} ({iface.get('rssi', -100)} dBm) | {iface.get('band')} Ch {iface.get('channel')} | {iface.get('radio')}",
@@ -1533,6 +1533,14 @@ class GsbApexApi:
 
     def apply_app_update(self) -> dict:
         return self.updater.apply_update(on_ready_to_exit=self._on_request_exit)
+
+    def open_windows_location_settings(self) -> dict:
+        """Opens Windows Privacy -> Location settings so Win11 24H2+ users can enable Wi-Fi scanning in 1 click."""
+        try:
+            os.startfile("ms-settings:privacy-location")
+            return {"ok": True}
+        except Exception as e:
+            return {"ok": False, "message": str(e)}
 
     # --- Logs ---
     def get_logs(self, after_id: int = 0) -> list[dict]:

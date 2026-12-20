@@ -1,4 +1,4 @@
-/* GSB APEX v10.0.4 — Developed by Kaan */
+/* GSB APEX v10.0.5 — Developed by Kaan */
 const state = {
   tab: "dashboard",
   dashboard: null,
@@ -547,12 +547,23 @@ async function loadRadar(active = false, deep = false, autoTrigger = false) {
     $("cnt24").textContent = res.count_24 || 0;
     $("cntLte").textContent = res.lte_count || 0;
     $("cntHotspot").textContent = res.hotspot_count || 0;
+    const locBox = $("radarLocationBanner");
+    if (locBox) {
+      if (res.location_denied) {
+        locBox.style.display = "flex";
+        $("radarLocationMsg").textContent = "⚠ " + (res.location_note || "Windows Konum İzni kapalı — Ayarlar → Gizlilik ve güvenlik → Konum'u açın.");
+      } else {
+        locBox.style.display = "none";
+      }
+    }
     const noteBox = $("band24NoteBox");
     if (res.band24_note) { noteBox.style.display = "block"; noteBox.textContent = "ℹ " + res.band24_note; }
     else { noteBox.style.display = "none"; }
     if (!state.selectedBssid && res.recommended) state.selectedBssid = res.recommended.bssid;
     renderRadarList();
     drawSpectrumCanvas();
+  } catch (e) {
+    toast(`RF tarama hatası: ${(e && e.message) || "Wi-Fi adaptörü okunamadı."}`, "err");
   } finally {
     $("btnActiveScan").disabled = false; $("btnActiveScan").textContent = "◎ Hızlı RF Tara";
     $("btnDeepScan").disabled = false; $("btnDeepScan").textContent = "📡 Derin Bina Taraması (Maks Menzil)";
@@ -1058,8 +1069,8 @@ async function loadSecurityReport() {
   $("secIntegrityTitle").textContent = !allClean
     ? "🚨 GÜVENLİK UYARISI: Bütünlük, Proxy/DNS Hijack, ARP MITM veya Kural İhlali!"
     : hasUnverified
-      ? `ℹ Yerel Denetimler Tamamlandı (Bazı ağ komutları doğrulanamadı — v${ig.version || "10.0.4"})`
-      : `✅ Yerel Güvenlik ve Ağ Denetimleri Geçti (v${ig.version || "10.0.4"})`;
+      ? `ℹ Yerel Denetimler Tamamlandı (Bazı ağ komutları doğrulanamadı — v${ig.version || "10.0.5"})`
+      : `✅ Yerel Güvenlik ve Ağ Denetimleri Geçti (v${ig.version || "10.0.5"})`;
   $("secIntegrityMsg").textContent = ig.message || "";
   $("secOverallScorePill").textContent = `SKOR: ${rep.overall_score ?? 0}/100`;
   $("secOverallScorePill").className = !allClean ? "pill err mono" : hasUnverified ? "pill warn mono" : "pill mono";
@@ -1428,6 +1439,11 @@ function bindEvents() {
   });
   $("btnActiveScan").addEventListener("click", () => loadRadar(true, false));
   $("btnDeepScan").addEventListener("click", () => loadRadar(true, true));
+  if ($("btnOpenLocationSettings")) $("btnOpenLocationSettings").addEventListener("click", async () => {
+    const r = await api().open_windows_location_settings();
+    if (r && r.ok) toast("Windows Konum Ayarları açıldı — Konum ve Masaüstü uygulamaları iznini açıp tekrar tarayın.");
+    else toast("Ayarlar açılamadı — Windows Ayarlar → Gizlilik ve güvenlik → Konum'u manuel açın.", "warn");
+  });
   $("btnConnectBest").addEventListener("click", async () => {
     $("btnConnectBest").disabled = true;
     try {

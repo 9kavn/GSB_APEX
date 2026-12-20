@@ -4,7 +4,7 @@
   <meta charset="UTF-8" />
   <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none';" />
   <meta name="viewport" content="width=device-width, initial-scale=1.0" />
-  <title>GSB APEX v10.0.4 — Developed by Kaan</title>
+  <title>GSB APEX v10.0.5 — Developed by Kaan</title>
   <link rel="stylesheet" href="styles.css" />
 </head>
 <body>
@@ -20,7 +20,7 @@
           </svg>
         </div>
         <div class="brand-text">
-          <div class="brand-title">GSB APEX <span class="pro-chip">v10.0.4</span></div>
+          <div class="brand-title">GSB APEX <span class="pro-chip">v10.0.5</span></div>
           <div class="brand-sub">DEVELOPED BY KAAN</div>
         </div>
       </div>
@@ -361,6 +361,10 @@
                 <div class="card-head">
                   <div><div class="card-title">TÜM ERİŞİM NOKTALARI (2.4 GHz • 5 GHz • 4.5G/5G • HOTSPOT)</div><div class="card-sub" id="radarRecLine">Önerilen modem hesaplanıyor...</div></div>
                   <button class="btn-primary sm" id="btnConnectBest">⚡ En İyisine Bağlan</button>
+                </div>
+                <div class="tip-row" id="radarLocationBanner" style="display:none;margin-bottom:8px;border-color:rgba(226,88,88,0.55);align-items:center;justify-content:space-between;gap:10px;flex-wrap:wrap">
+                  <span id="radarLocationMsg">⚠ Windows Konum İzni kapalı olduğu için Wi-Fi taraması engelleniyor.</span>
+                  <button class="btn-outline sm" id="btnOpenLocationSettings">Konum Ayarlarını Aç</button>
                 </div>
                 <div class="tip-row" id="band24NoteBox" style="display:none;margin-bottom:8px;border-color:rgba(229,184,75,0.45)"></div>
                 <div class="ap-list" id="apList" style="max-height:330px"></div>

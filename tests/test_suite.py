@@ -915,6 +915,42 @@ class TestGsbApexFortressSuite(unittest.TestCase):
             self.assertFalse(fw_fail["ok"])
             self.assertFalse(fw_fail["verified"])
 
+    def test_42_radar_location_denied_and_updater_ppid_swap_safety(self):
+        """Radar must detect Win11 Location permission denial; updater swap must wait for PPID and preserve staged .new on cleanup."""
+        from unittest.mock import patch
+        from backend import wifi_radar as wr
+        from backend.updater import build_swap_ps1_script, cleanup_old_update_artifacts
+
+        log = MaskedLogger()
+        radar = wr.WifiRadarEngine(log)
+        radar._read_native_bss_list = lambda: {}
+        radar.get_current_interface = lambda: {"name": "Wi-Fi", "state": "disconnected", "ssid": "", "bssid": "", "signal": 0, "band": "", "channel": 0}
+        with patch("backend.wifi_radar._run_hidden", return_value=(1, "Location permission is required (ms-settings:privacy-location)")):
+            res = radar.scan(active=False)
+        self.assertTrue(res["location_denied"])
+        self.assertIn("Konum", res["location_note"])
+        self.assertTrue(any("Konum İzni" in e["message"] for e in log.get_logs()))
+
+        ps_src = build_swap_ps1_script()
+        self.assertIn("GSB_UPD_PPID", ps_src)
+        self.assertIn("Wait-PidExit $ppidRaw", ps_src)
+        # cleanup_old_update_artifacts removes .old and .download.*.tmp but keeps staged .new intact
+        with tempfile.TemporaryDirectory() as td:
+            d = Path(td)
+            exe = d / "GSB_APEX.exe"
+            exe.write_bytes(b"EXE")
+            old = d / "GSB_APEX.exe.old"
+            old.write_bytes(b"OLD")
+            tmp = d / "GSB_APEX.exe.download.123.tmp"
+            tmp.write_bytes(b"TMP")
+            staged = d / "GSB_APEX.exe.new"
+            staged.write_bytes(b"NEW")
+            removed = cleanup_old_update_artifacts(exe)
+            self.assertEqual(removed, 2)
+            self.assertFalse(old.exists())
+            self.assertFalse(tmp.exists())
+            self.assertTrue(staged.exists())
+
 
 if __name__ == "__main__":
     unittest.main()

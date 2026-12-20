@@ -518,13 +518,16 @@ class WifiRadarEngine:
     def _read_native_bss_list(self) -> dict[str, dict]:
         """Reads raw IEEE 802.11 BSS entries directly from wlanapi.dll WlanGetNetworkBssList."""
         found: dict[str, dict] = {}
+        self._last_location_denied = False
         handle, guid = self._open_wlan_handle()
         if not handle:
             return found
         try:
             bss_ptr = ctypes.POINTER(WLAN_BSS_LIST)()
             rc = self._wlanapi.WlanGetNetworkBssList(handle, ctypes.byref(guid), None, 3, False, None, ctypes.byref(bss_ptr))
-            if rc == 0 and bss_ptr:
+            if rc == 5:  # ERROR_ACCESS_DENIED (Windows 11 24H2+ Location Services disabled)
+                self._last_location_denied = True
+            elif rc == 0 and bss_ptr:
                 n = bss_ptr.contents.dwNumberOfItems
                 base = ctypes.addressof(bss_ptr.contents.wlanBssEntries)
                 sz = ctypes.sizeof(WLAN_BSS_ENTRY)
@@ -680,6 +683,13 @@ class WifiRadarEngine:
 
         # Source 2: netsh wlan show networks mode=bssid (BSS Load Stations, Channel Utilization %, Auth)
         rc, out = _run_hidden(["netsh", "wlan", "show", "networks", "mode=bssid"])
+        out_low = (out or "").lower()
+        location_denied = bool(getattr(self, "_last_location_denied", False)) or any(
+            k in out_low for k in (
+                "location permission", "konum izni", "ms-settings:privacy-location",
+                "location services", "konum hizmetleri", "access is denied", "erişim engellendi",
+            )
+        )
         live_map: dict[str, dict] = {}
         if rc == 0:
             cur_ssid, cur_auth, cur_enc, cur_ap = "", "", "", None
@@ -839,6 +849,15 @@ class WifiRadarEngine:
         best_ch_24 = min((1, 6, 11), key=lambda c: sum(1 for a in aps_24 if abs(a["channel"] - c) <= 2)) if aps_24 else None
         best_ch_5 = min((36, 40, 44, 48, 149, 153, 157, 161), key=lambda c: sum(1 for a in aps_5 if a["channel"] == c)) if aps_5 else None
 
+        location_note = ""
+        if location_denied and len(aps) == 0:
+            location_note = (
+                "Windows 11 Konum İzni kapalı olduğu için Wi-Fi taraması engelleniyor. "
+                "Ayarlar → Gizlilik ve güvenlik → Konum (ve 'Masaüstü uygulamalarının konumunuza erişmesine izin ver') seçeneğini açıp tekrar tarayın."
+            )
+            self.logger.warn("RF Radar engellendi: Windows Konum İzni kapalı (ms-settings:privacy-location).")
+        no_wifi_adapter = (len(aps) == 0 and not location_denied and not iface.get("description") and not iface.get("guid"))
+
         ch24_txt = f"Ch {best_ch_24}" if best_ch_24 is not None else "veri yok"
         ch5_txt = f"Ch {best_ch_5}" if best_ch_5 is not None else "veri yok"
         self.logger.info(
@@ -857,6 +876,9 @@ class WifiRadarEngine:
             "best_ch_24": best_ch_24,
             "best_ch_5": best_ch_5,
             "band24_note": band24_note,
+            "location_denied": bool(location_denied and len(aps) == 0),
+            "location_note": location_note,
+            "no_wifi_adapter": no_wifi_adapter,
             "channels": {
                 "band_24": [ch_24_map[k] for k in sorted(ch_24_map.keys())],
                 "band_5": [ch_5_map[k] for k in sorted(ch_5_map.keys())],

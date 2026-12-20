@@ -144,7 +144,7 @@ def main():
                 ic.icon = Image.open(img_path)
                 gq = (api.portal.last_status or {}).get("general_quota")
                 qtxt = f" • {gq['remaining_gb']:.2f} GB" if gq else ""
-                ic.title = f"GSB APEX v10.0.4 — Bağlı{qtxt}" if connected else "GSB APEX v10.0.4 — Hazır"
+                ic.title = f"GSB APEX v10.0.5 — Bağlı{qtxt}" if connected else "GSB APEX v10.0.5 — Hazır"
             except Exception:
                 pass
 
@@ -222,8 +222,13 @@ def main():
         quit_app()
         return True
 
+    def quit_for_update():
+        """Guaranteed process exit for atomic EXE swap even if EdgeChromium ignores cross-thread destroy()."""
+        quit_app()
+        threading.Timer(1.2, lambda: os._exit(0)).start()
+
     window.events.closing += on_closing
-    api.attach_exit_callback(quit_app)
+    api.attach_exit_callback(quit_for_update)
 
     def start_tray():
         img = Image.open(assets_dir / "tray_idle.png")
@@ -242,7 +247,7 @@ def main():
             pystray.Menu.SEPARATOR,
             pystray.MenuItem("Çıkış", quit_app),
         )
-        ic = pystray.Icon("GSB_APEX", img, "GSB APEX v10.0.4 — by Kaan", menu)
+        ic = pystray.Icon("GSB_APEX", img, "GSB APEX v10.0.5 — by Kaan", menu)
         tray_icon_ref["icon"] = ic
         ic.run()
 

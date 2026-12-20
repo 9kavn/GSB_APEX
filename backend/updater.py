@@ -13,7 +13,7 @@ from urllib.parse import urljoin, urlparse, urlsplit
 import requests
 
 
-APP_VERSION = "10.0.4"
+APP_VERSION = "10.0.5"
 GITHUB_REPO = "9kavn/GSB_APEX"
 VERSION_JSON_URL = "https://github.com/9kavn/GSB_APEX/releases/latest/download/version.json"
 RELEASES_PAGE_URL = "https://github.com/9kavn/GSB_APEX/releases"
@@ -132,7 +132,6 @@ def cleanup_old_update_artifacts(exe_path: Path | None = None) -> int:
     removed = 0
     candidates = [
         parent / f"{exe_path.name}.old",
-        parent / f"{exe_path.name}.new",
     ]
     try:
         for p in parent.glob(f"{exe_path.name}.download.*.tmp"):
@@ -152,39 +151,50 @@ def cleanup_old_update_artifacts(exe_path: Path | None = None) -> int:
 def build_swap_ps1_script() -> str:
     """
     Returns a pure Windows PowerShell (.ps1) atomic EXE swap + rollback script.
-    Requires ZERO Python installation; receives all paths & PID exclusively via environment variables
+    Requires ZERO Python installation; receives all paths & PIDs exclusively via environment variables
     to protect against spaces, Turkish characters, parentheses, and command injection.
+    Waits for both Python child PID and PyInstaller --onefile bootloader parent PPID before swapping.
     """
     return (
         "$ErrorActionPreference = 'Stop'\r\n"
         "$pidRaw = $env:GSB_UPD_PID\r\n"
+        "$ppidRaw = $env:GSB_UPD_PPID\r\n"
         "$target = $env:GSB_UPD_TARGET\r\n"
         "$newExe = $env:GSB_UPD_NEW\r\n"
         "$oldExe = $env:GSB_UPD_OLD\r\n"
+        "$logFile = $env:GSB_UPD_LOG\r\n"
         "$waitSec = 25\r\n"
         "if ($env:GSB_UPD_WAIT_SEC -match '^\\d+$') { $waitSec = [int]$env:GSB_UPD_WAIT_SEC }\r\n"
         "$relaunch = ($env:GSB_UPD_RELAUNCH -eq '1')\r\n"
         "$simFail = ($env:GSB_UPD_SIMULATE_FAIL -eq '1')\r\n"
         "$selfScript = $MyInvocation.MyCommand.Path\r\n"
-        "try {\r\n"
-        "    if (-not $target -or -not $newExe -or -not $oldExe) { exit 2 }\r\n"
-        "    if (-not (Test-Path -LiteralPath $newExe)) { exit 3 }\r\n"
-        "    if ($pidRaw -match '^\\d+$' -and [int]$pidRaw -gt 0) {\r\n"
-        "        $deadline = (Get-Date).AddSeconds($waitSec)\r\n"
-        "        while ((Get-Date) -lt $deadline) {\r\n"
-        "            $proc = Get-Process -Id ([int]$pidRaw) -ErrorAction SilentlyContinue\r\n"
-        "            if (-not $proc) { break }\r\n"
-        "            Start-Sleep -Milliseconds 250\r\n"
-        "        }\r\n"
-        "        $stillAlive = Get-Process -Id ([int]$pidRaw) -ErrorAction SilentlyContinue\r\n"
-        "        if ($stillAlive) { exit 4 }\r\n"
+        "function Write-SwapLog([string]$msg) {\r\n"
+        "    if (-not $logFile) { return }\r\n"
+        "    try { Add-Content -LiteralPath $logFile -Value (\"[\" + (Get-Date -Format 'yyyy-MM-dd HH:mm:ss') + \"] \" + $msg) -Encoding utf8 } catch {}\r\n"
+        "}\r\n"
+        "function Wait-PidExit([string]$rawId, [int]$sec) {\r\n"
+        "    if ($rawId -notmatch '^\\d+$' -or [int]$rawId -le 0) { return $true }\r\n"
+        "    $idInt = [int]$rawId\r\n"
+        "    $deadline = (Get-Date).AddSeconds($sec)\r\n"
+        "    while ((Get-Date) -lt $deadline) {\r\n"
+        "        $proc = Get-Process -Id $idInt -ErrorAction SilentlyContinue\r\n"
+        "        if (-not $proc) { return $true }\r\n"
+        "        Start-Sleep -Milliseconds 200\r\n"
         "    }\r\n"
-        "    Start-Sleep -Milliseconds 250\r\n"
+        "    return (-not (Get-Process -Id $idInt -ErrorAction SilentlyContinue))\r\n"
+        "}\r\n"
+        "try {\r\n"
+        "    Write-SwapLog 'swap_started'\r\n"
+        "    if (-not $target -or -not $newExe -or -not $oldExe) { Write-SwapLog 'err_missing_env'; exit 2 }\r\n"
+        "    if (-not (Test-Path -LiteralPath $newExe)) { Write-SwapLog 'err_missing_new'; exit 3 }\r\n"
+        "    if (-not (Wait-PidExit $pidRaw $waitSec)) { Write-SwapLog 'err_pid_timeout'; exit 4 }\r\n"
+        "    if (-not (Wait-PidExit $ppidRaw $waitSec)) { Write-SwapLog 'err_ppid_timeout'; exit 4 }\r\n"
+        "    Start-Sleep -Milliseconds 300\r\n"
         "    if (Test-Path -LiteralPath $oldExe) {\r\n"
         "        Remove-Item -LiteralPath $oldExe -Force -ErrorAction SilentlyContinue\r\n"
         "    }\r\n"
         "    $movedOld = $false\r\n"
-        "    for ($i = 0; $i -lt 8; $i++) {\r\n"
+        "    for ($i = 0; $i -lt 15; $i++) {\r\n"
         "        try {\r\n"
         "            if (Test-Path -LiteralPath $target) {\r\n"
         "                Move-Item -LiteralPath $target -Destination $oldExe -Force\r\n"
@@ -195,18 +205,22 @@ def build_swap_ps1_script() -> str:
         "            Start-Sleep -Milliseconds 300\r\n"
         "        }\r\n"
         "    }\r\n"
-        "    if ((Test-Path -LiteralPath $target) -and -not $movedOld) { exit 5 }\r\n"
+        "    if ((Test-Path -LiteralPath $target) -and -not $movedOld) { Write-SwapLog 'err_target_locked'; exit 5 }\r\n"
         "    try {\r\n"
         "        if ($simFail) { throw 'Simulated swap failure for rollback verification' }\r\n"
         "        Move-Item -LiteralPath $newExe -Destination $target -Force\r\n"
         "    } catch {\r\n"
+        "        Write-SwapLog ('err_swap_rollback: ' + $_.Exception.GetType().Name)\r\n"
         "        if ($movedOld -and (Test-Path -LiteralPath $oldExe)) {\r\n"
         "            try { Move-Item -LiteralPath $oldExe -Destination $target -Force } catch {}\r\n"
         "        }\r\n"
         "        exit 6\r\n"
         "    }\r\n"
+        "    Write-SwapLog 'swap_ok'\r\n"
         "    if ($relaunch -and (Test-Path -LiteralPath $target)) {\r\n"
-        "        Start-Process -FilePath $target\r\n"
+        "        $workDir = Split-Path -Parent $target\r\n"
+        "        Start-Process -FilePath $target -WorkingDirectory $workDir\r\n"
+        "        Write-SwapLog 'relaunch_ok'\r\n"
         "    }\r\n"
         "    exit 0\r\n"
         "} finally {\r\n"
@@ -215,6 +229,27 @@ def build_swap_ps1_script() -> str:
         "    }\r\n"
         "}\r\n"
     )
+
+
+def _detect_bootloader_ppid(target_exe: Path) -> int:
+    """For PyInstaller --onefile builds, returns the parent bootloader PID if it owns the same EXE binary."""
+    try:
+        import psutil
+        parent = psutil.Process(os.getpid()).parent()
+        if not parent or parent.pid <= 4:
+            return 0
+        p_exe = ""
+        try:
+            p_exe = str(Path(parent.exe()).resolve()).lower()
+        except Exception:
+            pass
+        if p_exe and p_exe == str(target_exe.resolve()).lower():
+            return int(parent.pid)
+        if parent.name().lower() == target_exe.name.lower():
+            return int(parent.pid)
+    except Exception:
+        pass
+    return 0
 
 
 def _resolve_powershell_exe() -> str:
@@ -534,10 +569,15 @@ class AppUpdater:
         script_path.write_text(build_swap_ps1_script(), encoding="utf-8-sig")
 
         swap_env = os.environ.copy()
-        swap_env["GSB_UPD_PID"] = str(os.getpid() if wait_pid is None else int(wait_pid))
+        eff_pid = os.getpid() if wait_pid is None else int(wait_pid)
+        eff_ppid = _detect_bootloader_ppid(target) if eff_pid > 0 and wait_pid is None else 0
+        swap_log = Path(tempfile.gettempdir()) / "gsb_apex_swap.log"
+        swap_env["GSB_UPD_PID"] = str(eff_pid)
+        swap_env["GSB_UPD_PPID"] = str(eff_ppid)
         swap_env["GSB_UPD_TARGET"] = str(target)
         swap_env["GSB_UPD_NEW"] = str(staged)
         swap_env["GSB_UPD_OLD"] = str(old_backup)
+        swap_env["GSB_UPD_LOG"] = str(swap_log)
         swap_env["GSB_UPD_WAIT_SEC"] = str(max(2, int(wait_timeout_sec)))
         swap_env["GSB_UPD_RELAUNCH"] = "1" if relaunch else "0"
         swap_env["GSB_UPD_SIMULATE_FAIL"] = "1" if simulate_fail else "0"
@@ -552,9 +592,10 @@ class AppUpdater:
             "-File",
             str(script_path),
         ]
+        # Never combine CREATE_NO_WINDOW with DETACHED_PROCESS (mutually exclusive on Win32 CreateProcess!)
         flags = getattr(subprocess, "CREATE_NO_WINDOW", 0)
         if not wait_for_helper:
-            flags |= getattr(subprocess, "DETACHED_PROCESS", 0) | getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
+            flags |= getattr(subprocess, "CREATE_NEW_PROCESS_GROUP", 0)
 
         try:
             proc = subprocess.Popen(cmd, env=swap_env, creationflags=flags, close_fds=True)
@@ -582,7 +623,7 @@ class AppUpdater:
             sw = self.launch_atomic_swap(
                 target_exe=Path(dl["target_path"]),
                 staged_exe=Path(dl["staged_path"]),
-                wait_pid=os.getpid(),
+                wait_pid=None,
                 wait_timeout_sec=25,
                 relaunch=True,
             )

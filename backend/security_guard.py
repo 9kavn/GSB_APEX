@@ -165,7 +165,7 @@ class SecurityGuardEngine:
         master = self._compute_master_hash(file_hashes)
         payload = {
             "product": "GSB APEX",
-            "version": "10.0.4",
+            "version": "10.0.5",
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "algorithm": "SHA-256",
             "file_count": len(file_hashes),
@@ -196,7 +196,7 @@ class SecurityGuardEngine:
                     "verified": False,
                     "status": "TAMPER_ALERT",
                     "message": "KRİTİK: Çalışan GSB_APEX.exe'nin SHA-256 özeti yanındaki SHA256SUMS.txt ile EŞLEŞMİYOR!",
-                    "version": "10.0.4",
+                    "version": "10.0.5",
                     "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     "master_sha256": exe_sha,
                     "short_fingerprint": exe_sha[:16].upper(),
@@ -212,7 +212,7 @@ class SecurityGuardEngine:
                 "verified": bool(exe_sha),
                 "status": "VERIFIED" if sums_matched is True else ("HASH_READY" if exe_sha else "TAMPER_ALERT"),
                 "message": msg,
-                "version": "10.0.4",
+                "version": "10.0.5",
                 "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "master_sha256": exe_sha,
                 "short_fingerprint": exe_sha[:16].upper() if exe_sha else "",
