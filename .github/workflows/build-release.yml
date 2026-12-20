@@ -1,0 +1,130 @@
+name: Build, Test, Security Audit & Attest Official Release
+
+on:
+  push:
+    tags:
+      - "v*"
+  pull_request:
+    branches: ["main"]
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  verify-and-build:
+    runs-on: windows-latest
+    steps:
+      - name: Checkout official source
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.13"
+
+      - name: Set up Node.js (Frontend Syntax Gate)
+        uses: actions/setup-node@v4
+        with:
+          node-version: "22"
+
+      - name: Install dependencies
+        run: |
+          python -m pip install --upgrade pip
+          pip install -r requirements.txt pyinstaller
+
+      - name: Frontend JS Syntax Check
+        run: node --check ui/app.js
+
+      - name: Automated Security & Regression Test Suite
+        run: python -m unittest discover -s tests -v
+
+      - name: Static AST Security Gate (FAILS BUILD ON ANY FINDING)
+        run: |
+          python -c "from pathlib import Path; from backend.logger import MaskedLogger; from backend.security_guard import SecurityGuardEngine; g = SecurityGuardEngine(Path('.'), Path('.'), MaskedLogger()); s = g.run_anti_rat_code_scan(); print('Security Scan:', s); assert s['clean'] and s['score'] == 100, f'SECURITY GATE FAILED: {s[\"findings\"]}'"
+
+      - name: Generate official icons and SHA-256 integrity manifest
+        run: |
+          python assets/generate_icons.py
+          python -c "from pathlib import Path; from backend.logger import MaskedLogger; from backend.security_guard import SecurityGuardEngine; g = SecurityGuardEngine(Path('.'), Path('.'), MaskedLogger()); m = g.generate_manifest(); print('Master SHA-256:', m['master_sha256'])"
+
+      - name: Build single-file Windows executable
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        run: |
+          pyinstaller --noconfirm --onefile --windowed --uac-admin `
+            --name "GSB_APEX" `
+            --icon "assets/app.ico" `
+            --hidden-import "lxml._elementpath" `
+            --hidden-import "cryptography.hazmat.primitives.ciphers.aead" `
+            --add-data "ui;ui" `
+            --add-data "assets;assets" `
+            --add-data "integrity_manifest.json;." `
+            launch.py
+
+      - name: Generate SHA256SUMS.txt and version.json
+        if: github.event_name != 'pull_request'
+        shell: pwsh
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REF_TYPE: ${{ github.ref_type }}
+          REPO: ${{ github.repository }}
+        run: |
+          $exePath = "dist/GSB_APEX.exe"
+          $hash = (Get-FileHash $exePath -Algorithm SHA256).Hash.ToLower()
+          $sizeBytes = (Get-Item $exePath).Length
+          "$($hash.ToUpper())  GSB_APEX.exe" | Out-File -Encoding ascii "dist/SHA256SUMS.txt"
+          $ver = if ($env:REF_TYPE -eq "tag" -and $env:REF_NAME -match "^v") { $env:REF_NAME } else { "v10.0.0" }
+          $releaseUrl = "https://github.com/$($env:REPO)/releases/tag/$ver"
+          $downloadUrl = "https://github.com/$($env:REPO)/releases/download/$ver/GSB_APEX.exe"
+          $meta = [ordered]@{
+            version      = $ver
+            asset_name   = "GSB_APEX.exe"
+            sha256       = $hash
+            release_url  = $releaseUrl
+            download_url = $downloadUrl
+            notes        = "GSB APEX $ver resmi Windows tek-dosya derlemesi (SHA-256 dogrulamali)."
+            size_bytes   = [int64]$sizeBytes
+          }
+          $meta | ConvertTo-Json -Depth 4 | Out-File -Encoding utf8 "dist/version.json"
+          Get-Content "dist/SHA256SUMS.txt"
+          Get-Content "dist/version.json"
+
+      - name: Upload Official Release Artifact
+        if: github.event_name != 'pull_request'
+        uses: actions/upload-artifact@v4
+        with:
+          name: GSB_APEX-windows
+          path: |
+            dist/GSB_APEX.exe
+            dist/SHA256SUMS.txt
+            dist/version.json
+
+  release-and-attest:
+    needs: verify-and-build
+    if: startsWith(github.ref, 'refs/tags/v')
+    runs-on: windows-latest
+    permissions:
+      contents: write
+      id-token: write
+      attestations: write
+    steps:
+      - name: Download built release artifacts
+        uses: actions/download-artifact@v4
+        with:
+          name: GSB_APEX-windows
+          path: dist
+
+      - name: Generate GitHub Build Provenance Attestation
+        uses: actions/attest-build-provenance@v2
+        with:
+          subject-path: "dist/GSB_APEX.exe"
+
+      - name: Publish GitHub Release on Tag
+        uses: softprops/action-gh-release@v2
+        with:
+          generate_release_notes: true
+          files: |
+            dist/GSB_APEX.exe
+            dist/SHA256SUMS.txt
+            dist/version.json

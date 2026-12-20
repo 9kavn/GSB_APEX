@@ -1,0 +1,7 @@
+# Protect critical security, release, and core network files from unauthorized PR merges
+* @9kavn
+/backend/security_guard.py @9kavn
+/backend/updater.py @9kavn
+/.github/workflows/ @9kavn
+/integrity_manifest.json @9kavn
+/SECURITY.md @9kavn

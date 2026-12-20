@@ -1,0 +1,8 @@
+pywebview>=5.3
+pystray>=0.19.5
+pillow>=10.4.0
+psutil>=6.0.0
+requests>=2.32.3
+lxml>=5.3.0
+pywin32>=308
+cryptography>=42.0.0

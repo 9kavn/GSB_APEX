@@ -1,0 +1,944 @@
+<!DOCTYPE html>
+<html lang="tr" data-theme="komuta">
+<head>
+  <meta charset="UTF-8" />
+  <meta http-equiv="Content-Security-Policy" content="default-src 'self'; script-src 'self'; style-src 'self' 'unsafe-inline'; img-src 'self' data:; connect-src 'none'; object-src 'none';" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>GSB APEX v10.0 — Developed by Kaan</title>
+  <link rel="stylesheet" href="styles.css" />
+</head>
+<body>
+  <div class="app-shell">
+    <!-- SIDEBAR -->
+    <aside class="sidebar">
+      <div class="brand">
+        <div class="brand-logo" aria-hidden="true">
+          <svg viewBox="0 0 36 36" width="28" height="28">
+            <rect x="2" y="2" width="32" height="32" rx="8" fill="none" stroke="currentColor" stroke-width="2.2"/>
+            <polyline points="6,22 12,22 16,10 20,26 24,16 26.5,22 30,22" fill="none" stroke="currentColor" stroke-width="2.4" stroke-linecap="round" stroke-linejoin="round"/>
+            <circle cx="18" cy="6.5" r="2.2" class="brand-dot"/>
+          </svg>
+        </div>
+        <div class="brand-text">
+          <div class="brand-title">GSB APEX <span class="pro-chip">v10.0</span></div>
+          <div class="brand-sub">DEVELOPED BY KAAN</div>
+        </div>
+      </div>
+
+      <nav class="nav-list" id="navList">
+        <button class="nav-item active" data-tab="dashboard">
+          <span class="nav-ico">⊞</span><span class="nav-label">Genel Bakış</span>
+        </button>
+        <button class="nav-item" data-tab="radar">
+          <span class="nav-ico">◎</span><span class="nav-label">Modem &amp; Radar</span><span class="nav-badge" id="navApCount">0</span>
+        </button>
+        <button class="nav-item" data-tab="booster">
+          <span class="nav-ico">⚡</span><span class="nav-label">Hızlandırma</span><span class="nav-badge accent" id="navModeShort">STD</span>
+        </button>
+        <button class="nav-item" data-tab="gamelab">
+          <span class="nav-ico">◎</span><span class="nav-label">Oyun Bufferbloat</span>
+        </button>
+        <button class="nav-item" data-tab="cinemalab">
+          <span class="nav-ico">▶</span><span class="nav-label">Film Bufferbloat</span>
+        </button>
+        <button class="nav-item" data-tab="dns">
+          <span class="nav-ico">⫘</span><span class="nav-label">DNS &amp; Teşhis</span>
+        </button>
+        <button class="nav-item" data-tab="accounts">
+          <span class="nav-ico">◈</span><span class="nav-label">Hesap Kasası</span><span class="nav-badge" id="navAccCount">0</span>
+        </button>
+        <button class="nav-item" data-tab="privacy">
+          <span class="nav-ico">❖</span><span class="nav-label">Siber Güvenlik</span><span class="nav-badge" id="navSecBadge">100</span>
+        </button>
+        <button class="nav-item" data-tab="settings">
+          <span class="nav-ico">⚙</span><span class="nav-label">Ayarlar &amp; Stil</span>
+        </button>
+        <button class="nav-item" data-tab="logs">
+          <span class="nav-ico">&gt;_</span><span class="nav-label">Canlı Günlük</span>
+        </button>
+      </nav>
+
+      <div class="sidebar-footer">
+        <div class="autopilot-box">
+          <div>
+            <div class="ap-title"><span class="status-dot" id="apDot"></span>Auto-Pilot</div>
+            <div class="ap-sub">7/24 Akıllı Koruma</div>
+          </div>
+          <label class="switch"><input type="checkbox" id="sidebarAutoPilot" checked /><span class="slider"></span></label>
+        </div>
+        <button class="btn-outline full" id="btnOpenPortal">↗ GSB Portal Sayfası</button>
+      </div>
+    </aside>
+
+    <!-- MAIN CONTENT -->
+    <div class="main-wrap">
+      <header class="topbar">
+        <div class="topbar-left">
+          <h1 id="pageTitle">Genel Bakış</h1>
+          <span class="pill" id="topConnBadge">Kontrol Ediliyor...</span>
+          <span class="pill mode-pill" id="topActiveModePill" title="Aktif Hızlandırma Profili">✓ Standart</span>
+          <span class="pill subtle mono" id="topHealthPill">Sağlık: --/100</span>
+          <span class="pill subtle mono" id="topSecPill" title="Yerel Bütünlük, Ağ ve Gizlilik Denetimleri">✓ Güvenli 100/100</span>
+        </div>
+        <div class="topbar-right">
+          <button class="btn-outline sm" id="btnDemoMode" title="Ekran görüntüsü ve paylaşım için kişisel bilgileri (ad, T.C., BSSID, IP, yol) gizler">Anonim</button>
+          <div class="segmented" id="viewModeSwitch">
+            <button class="seg-btn" data-mode="simple">Sade</button>
+            <button class="seg-btn active" data-mode="advanced">Gelişmiş</button>
+          </div>
+          <button class="account-chip" id="topAccountChip" title="Hesap Kasasına Git">
+            <span class="chip-dot"></span>
+            <span id="topAccountLabel">Hesap Ekle</span>
+          </button>
+          <button class="icon-btn" id="btnGlobalRefresh" title="Durumu ve Kotayı Yenile">↻</button>
+        </div>
+      </header>
+
+      <main class="content">
+        <!-- GLOBAL ANTI-TAMPER ALERT BANNER (Hidden when verified) -->
+        <div class="card sec-hero tamper" id="globalTamperBanner" style="display:none;margin-bottom:14px">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px">
+            <div>
+              <div class="hero-title" style="color:var(--danger)">🚨 GÜVENLİK UYARISI: Uygulama Dosyaları Değiştirilmiş!</div>
+              <div class="hero-sub">SHA-256 kod bütünlüğü veya statik güvenlik taraması başarısız oldu. Bu kopyaya T.C. Kimlik veya GSB şifresi GİRMEYİN!</div>
+            </div>
+            <button class="btn-danger-outline sm" data-goto="privacy">Detayı Gör</button>
+          </div>
+        </div>
+        <!-- GLOBAL UPDATE BANNER (Shown only when newer verified GitHub Release exists) -->
+        <div class="card" id="globalUpdateBanner" style="display:none;margin-bottom:14px;border-color:var(--accent)">
+          <div style="display:flex;align-items:center;justify-content:space-between;gap:12px;flex-wrap:wrap">
+            <div>
+              <div style="display:flex;align-items:center;gap:8px;margin-bottom:3px">
+                <span class="pill" id="updVerBadge">Yeni Sürüm</span>
+                <span class="pill subtle mono" id="updSizeLabel">-- MB</span>
+              </div>
+              <div class="hero-sub" id="updNotesText">Resmi GitHub sürümü mevcut (SHA-256 doğrulamalı).</div>
+            </div>
+            <div class="inline-form">
+              <button class="btn-primary sm" id="btnUpdInstall">Güncelle</button>
+              <button class="btn-outline sm" id="btnUpdGithub">GitHub'da Gör</button>
+              <button class="btn-outline sm" id="btnUpdLater">Sonra</button>
+            </div>
+          </div>
+        </div>
+        <!-- ================= 1. DASHBOARD ================= -->
+        <section class="tab-view active" id="view-dashboard">
+          <div class="card hero-card" id="heroCard">
+            <div class="hero-top">
+              <div class="hero-status">
+                <span class="hero-dot" id="heroDot"></span>
+                <div>
+                  <div class="hero-title" id="heroTitle">Bağlantı Durumu Kontrol Ediliyor...</div>
+                  <div class="hero-sub" id="heroSub">GSB Wi-Fi, Mobil Veri ve Ethernet bağdaştırıcıları taranıyor</div>
+                </div>
+              </div>
+              <div class="hero-actions">
+                <button class="btn-primary" id="btnReconnect" title="Windows'tan Wi-Fi seçmeden doğrudan GSB Wi-Fi ağına bağlanır, IP alır ve portal girişini tamamlar">↻ GSB Bağlan / Doğrula</button>
+                <button class="btn-gold" id="btnSmartRescue" title="Site açılmadığında veya akşam yoğunluğunda 5 adımlı akıllı DNS/IP/Portal kurtarma ve Turbo giriş yapar">⚡ Site Açılmıyor / Turbo Kurtar</button>
+                <button class="btn-outline" id="btnLastActions" title="Resmi GSB Wi-Fi Son İşlemler & Yurt Oturum Geçmişi">📜 Son İşlemler</button>
+                <button class="btn-danger-outline" id="btnLogout">Oturumu Sonlandır</button>
+              </div>
+            </div>
+            <div class="hero-metrics">
+              <div class="metric-tile">
+                <div class="metric-k">AKTİF AĞ / KULLANICI</div>
+                <div class="metric-v" id="mUser">--</div>
+              </div>
+              <div class="metric-tile">
+                <div class="metric-k">OTURUM SÜRESİ</div>
+                <div class="metric-v mono" id="mSessionTime">--:--:--</div>
+              </div>
+              <div class="metric-tile">
+                <div class="metric-k">GİRİŞ ZAMANI / AĞ TİPİ</div>
+                <div class="metric-v mono" id="mLoginTime">--</div>
+              </div>
+              <div class="metric-tile">
+                <div class="metric-k">PİNG / KAYIP / ZAMANLAYICI</div>
+                <div class="metric-v mono" id="mLatencyTimer">-- ms</div>
+              </div>
+            </div>
+          </div>
+
+          <!-- Instant Mode Quick Strip WITH ACTIVE CHECKMARKS -->
+          <div class="card strip-card adv-only">
+            <div class="strip-group" id="quickModeButtons">
+              <span class="strip-label">HIZLI MOD SEÇİMİ</span>
+              <button class="mode-quick-btn" data-quick-prof="general_fast">⚡ Genel Hızlı</button>
+              <button class="mode-quick-btn" data-quick-prof="cinema">🎬 Sinema (BBR2)</button>
+              <button class="mode-quick-btn" data-quick-prof="gaming">🎯 Oyun (Düşük Ping)</button>
+              <button class="mode-quick-btn" data-quick-prof="mobile">📱 Mobil Hotspot</button>
+              <button class="mode-quick-btn" data-quick-prof="download">🚀 İndirme</button>
+              <button class="btn-outline sm" id="btnQuickBestAp">◎ En İyi Modem</button>
+            </div>
+            <div class="strip-group">
+              <span class="strip-label">OTOMATİK ÇIKIŞ</span>
+              <div class="segmented" id="quickTimerGroup">
+                <button class="seg-btn active" data-mins="0">Kapalı</button>
+                <button class="seg-btn" data-mins="30">30d</button>
+                <button class="seg-btn" data-mins="60">1s</button>
+                <button class="seg-btn" data-mins="120">2s</button>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card quota-card">
+              <div class="card-head">
+                <div><div class="card-title">GENEL KOTA (GSB WI-FI)</div><div class="card-sub" id="gqDates">--</div></div>
+                <span class="pct-badge gold" id="gqPct">--%</span>
+              </div>
+              <div class="quota-body">
+                <div class="ring-wrap">
+                  <svg class="ring-svg" viewBox="0 0 120 120">
+                    <circle class="ring-track" cx="60" cy="60" r="50"/>
+                    <circle class="ring-fill gold" id="gqRing" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+                  </svg>
+                  <div class="ring-center"><div class="ring-val" id="gqRemVal">--</div><div class="ring-lbl">GB KALAN</div></div>
+                </div>
+                <div class="quota-stats">
+                  <div><div class="stat-k">Toplam Kota</div><div class="stat-v" id="gqTotal">-- GB</div></div>
+                  <div><div class="stat-k">Kullanılan</div><div class="stat-v" id="gqUsed">-- GB</div></div>
+                  <div><div class="stat-k">Günlük Güvenli Bütçe</div><div class="stat-v accent" id="gqBudget">-- MB/gün</div></div>
+                  <div><div class="stat-k">Kalan Süre</div><div class="stat-v" id="gqRemTime">--</div></div>
+                </div>
+              </div>
+              <div class="quota-forecast-box">
+                <div class="qf-row">
+                  <span class="stat-k">GENEL KOTA ÖMRÜ TAHMİNİ</span>
+                  <span class="pill subtle mono" id="gqVerdictBadge" style="font-size:10.5px;padding:1px 7px">--</span>
+                </div>
+                <div class="qf-val mono" id="gqForecast">--</div>
+                <div class="qf-track"><div class="qf-fill ok" id="gqPaceFill" style="width:0%"></div></div>
+              </div>
+            </div>
+
+            <div class="card quota-card">
+              <div class="card-head">
+                <div><div class="card-title">SOSYAL MEDYA KOTASI &amp; PC TRAFİĞİ</div><div class="card-sub" id="sqDates">--</div></div>
+                <span class="pct-badge blue" id="sqPct">--%</span>
+              </div>
+              <div class="quota-body">
+                <div class="ring-wrap">
+                  <svg class="ring-svg" viewBox="0 0 120 120">
+                    <circle class="ring-track" cx="60" cy="60" r="50"/>
+                    <circle class="ring-fill blue" id="sqRing" cx="60" cy="60" r="50" stroke-dasharray="314.16" stroke-dashoffset="314.16"/>
+                  </svg>
+                  <div class="ring-center"><div class="ring-val" id="sqRemVal">--</div><div class="ring-lbl">GB KALAN</div></div>
+                </div>
+                <div class="quota-stats">
+                  <div><div class="stat-k">Toplam Paket</div><div class="stat-v" id="sqTotal">-- GB</div></div>
+                  <div><div class="stat-k">Kullanılan</div><div class="stat-v" id="sqUsed">-- MB</div></div>
+                  <div><div class="stat-k">Sosyal Günlük Bütçe</div><div class="stat-v" id="sqBudget">-- MB/gün</div></div>
+                  <div><div class="stat-k">Sosyal Kota Tahmini</div><div class="stat-v accent" id="sqForecast">--</div></div>
+                </div>
+              </div>
+              <div class="daily-mini-wrap">
+                <div class="daily-mini-head">
+                  <span class="stat-k">SON 7 GÜN PC TRAFİĞİ • BUGÜN: <b class="mono" style="color:var(--text)" id="localTodayGb">0.00 GB</b></span>
+                  <span class="stat-k mono" id="lastSyncTime">--</span>
+                </div>
+                <div class="daily-mini-bars" id="dailyBarsBox"></div>
+              </div>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <div><div class="card-title">CANLI AĞ TRAFİĞİ</div><div class="card-sub">Anlık indirme / yükleme hızı</div></div>
+                <div class="head-right">
+                  <span class="pill subtle mono" id="sessionMbPill">Oturum: 0.0 MB</span>
+                  <button class="btn-outline sm" id="btnSpeedTest">Hız Testi</button>
+                </div>
+              </div>
+              <div class="traffic-nums">
+                <div class="t-box"><div class="t-k dl">↓ İNDİRME</div><div class="t-v mono" id="liveRx">0 KB/s</div></div>
+                <div class="t-box"><div class="t-k ul">↑ YÜKLEME</div><div class="t-v mono" id="liveTx">0 KB/s</div></div>
+              </div>
+              <canvas id="trafficCanvas" width="520" height="100" class="spark-canvas"></canvas>
+              <div class="speed-strip">
+                <div class="sp-item"><span class="sp-k">↓ TEST DL</span><span class="sp-v mono" id="stDl">-- Mbps</span></div>
+                <div class="sp-item"><span class="sp-k">↑ TEST UL</span><span class="sp-v mono" id="stUl">-- Mbps</span></div>
+                <div class="sp-item"><span class="sp-k">PING / JITTER</span><span class="sp-v mono" id="stPing">-- ms</span></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div><div class="card-title">CANLI PİNG &amp; SİNYAL OSİLOSKOBU</div><div class="card-sub" id="dashWifiMeta">Canlı izleniyor</div></div>
+                <div class="head-right">
+                  <button class="btn-outline sm" data-goto="gamelab">🎯 Oyun Testi</button>
+                  <button class="btn-outline sm" data-goto="cinemalab">🎬 Film Testi</button>
+                </div>
+              </div>
+              <canvas id="stabilityCanvas" width="520" height="100" class="spark-canvas"></canvas>
+              <div class="quick-mini-grid">
+                <div class="qm-box"><div class="sp-k">AKTİF MOD</div><div class="sp-v" id="dashBoostMeta">Standart</div></div>
+                <div class="qm-box"><div class="sp-k">ORT. PİNG / JİTTER</div><div class="sp-v mono" id="stabAvgPing">-- ms</div></div>
+                <div class="qm-box"><div class="sp-k">BSSID / OYUN</div><div class="sp-v mono" id="dashPinStatus">Serbest</div></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 2. SUPERCHARGED RF MODEM & RADAR ================= -->
+        <section class="tab-view" id="view-radar">
+          <div class="section-bar">
+            <div>
+              <h2>◎ Gelişmiş RF Modem Radarı &amp; Spektrum Analizörü (2.4 GHz • 5 GHz • Mobil Hotspot)</h2>
+              <p class="muted">Çevredeki TÜM GSB, 2.4 GHz, 5 GHz ve telefon hotspot ağlarını üretici (OUI), tahmini metre mesafesi, kanal çakışması ve 100 puanlık skorla analiz et.</p>
+            </div>
+            <div class="bar-controls">
+              <label class="check-row" style="font-size:12px;margin-right:4px">
+                <input type="checkbox" id="chkAutoScanRadar" />
+                <span>Canlı (10sn)</span>
+              </label>
+              <button class="btn-outline" id="btnActiveScan">◎ Hızlı RF Tara</button>
+              <button class="btn-primary" id="btnDeepScan">📡 Derin Bina Taraması (Maks Menzil)</button>
+            </div>
+          </div>
+
+          <!-- RF Band Counter Strip & Filters -->
+          <div class="card strip-card">
+            <div class="segmented" id="radarFilterGroup">
+              <button class="seg-btn active" data-filter="all">Tümü (<span id="cntAll">0</span>)</button>
+              <button class="seg-btn" data-filter="gsb">GSB (<span id="cntGsb">0</span>)</button>
+              <button class="seg-btn" data-filter="5ghz">5 GHz (<span id="cnt5">0</span>)</button>
+              <button class="seg-btn" data-filter="24ghz">2.4 GHz (<span id="cnt24">0</span>)</button>
+              <button class="seg-btn" data-filter="lte">📡 4.5G/5G (<span id="cntLte">0</span>)</button>
+              <button class="seg-btn" data-filter="hotspot">📱 Hotspot (<span id="cntHotspot">0</span>)</button>
+            </div>
+            <div class="inline-form">
+              <input type="text" class="input-sm" id="inpRadarSearch" placeholder="Ağ, MAC, üretici ara..." style="width:170px" />
+              <select class="select-sm" id="selRadarSort">
+                <option value="score">Sırala: En İyi Skor</option>
+                <option value="signal">Sırala: Sinyal Gücü</option>
+                <option value="band5">Sırala: 5 GHz Önce</option>
+                <option value="dist">Sırala: En Yakın (m)</option>
+              </select>
+            </div>
+          </div>
+
+          <div class="radar-layout-wide">
+            <!-- Left Interactive Large Radar -->
+            <div class="card radar-panel">
+              <div class="card-head">
+                <div><div class="card-title">CANLI RF SİNYAL RADARI</div><div class="card-sub">Merkeze yakınlık = gerçek dBm sinyal gücü (açı görsel yerleşimdir)</div></div>
+                <span class="pill subtle" id="radarApBadge">0 AP</span>
+              </div>
+              <div class="radar-canvas-box" style="position:relative">
+                <canvas id="radarCanvas" width="320" height="320"></canvas>
+                <div class="radar-tooltip mono" id="radarTooltip"></div>
+              </div>
+              <div class="radar-legend">
+                <span><i class="dot gold"></i>Önerilen</span>
+                <span><i class="dot green"></i>5 GHz</span>
+                <span><i class="dot blue"></i>2.4 GHz</span>
+                <span><i class="dot purple"></i>Hotspot</span>
+                <span><i class="dot ring"></i>Bağlı</span>
+              </div>
+              <div class="selected-ap-card" id="selectedApCard">
+                <div class="sel-head">
+                  <div>
+                    <div class="sel-ssid" id="selSsid">Bir modem seçin</div>
+                    <div class="sel-meta mono" id="selMeta">--</div>
+                  </div>
+                  <span class="score-pill" id="selScore">--</span>
+                </div>
+                <div class="sel-stats" id="selStats">Tarama bekleniyor...</div>
+                <div class="inline-form" style="gap:8px">
+                  <button class="btn-primary" style="flex:1" id="btnConnectSelected" disabled>Bu Modeme Bağlan</button>
+                  <button class="btn-outline" id="btnPinSelected" disabled>📌 Sabitle</button>
+                </div>
+              </div>
+            </div>
+
+            <!-- Right AP List + Real RF Spectrum Curves -->
+            <div class="radar-right">
+              <div class="card">
+                <div class="card-head">
+                  <div><div class="card-title">TÜM ERİŞİM NOKTALARI (2.4 GHz • 5 GHz • 4.5G/5G • HOTSPOT)</div><div class="card-sub" id="radarRecLine">Önerilen modem hesaplanıyor...</div></div>
+                  <button class="btn-primary sm" id="btnConnectBest">⚡ En İyisine Bağlan</button>
+                </div>
+                <div class="tip-row" id="band24NoteBox" style="display:none;margin-bottom:8px;border-color:rgba(229,184,75,0.45)"></div>
+                <div class="ap-list" id="apList" style="max-height:330px"></div>
+              </div>
+
+              <!-- Real Visual RF Spectrum Analyzer Canvas (2.4 GHz + 5 GHz overlapping curves) -->
+              <div class="card">
+                <div class="card-head">
+                  <div><div class="card-title">2.4 GHz &amp; 5 GHz RF SPEKTRUM ÇAKIŞMA ANALİZÖRÜ</div><div class="card-sub">Kanallar arası çakışma ve parazit yoğunluğu (boş kanallar daha yüksek hız ve kararlılık sağlar)</div></div>
+                  <div class="segmented" id="specBandSwitch">
+                    <button class="seg-btn active" data-spec="24">2.4 GHz (Ch 1–13)</button>
+                    <button class="seg-btn" data-spec="5">5 GHz Kanalları</button>
+                  </div>
+                </div>
+                <canvas id="spectrumCanvas" width="640" height="175" class="spark-canvas" style="height:175px"></canvas>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 3. TURBO UNIVERSAL BOOSTER & MODES ================= -->
+        <section class="tab-view" id="view-booster">
+          <div class="section-bar">
+            <div>
+              <h2>⚡ Evrensel Ağ Hızlandırma &amp; Anlık Profil Merkezi</h2>
+              <p class="muted">Paralel motor ile &lt;1 saniyede profil geçişi. Seçili aktif mod kart üzerinde <b>✓ AKTİF MOD</b> tiki ile net şekilde gösterilir.</p>
+            </div>
+            <div class="bar-controls">
+              <select class="select-sm" id="selActiveAdapter"><option value="">Otomatik Bağdaştırıcı</option></select>
+              <button class="btn-outline" id="btnFlushNet">↻ Önbellek Temizle</button>
+              <button class="btn-primary" id="btnFindMtu">◎ Optimal MTU Bul</button>
+            </div>
+          </div>
+
+          <!-- 7 Turbo Profile Cards with CLEAR ACTIVE CHECKMARKS -->
+          <div class="profile-grid-7" id="boostProfileGrid">
+            <div class="profile-card fast-hi" data-profile="general_fast">
+              <div class="prof-top"><span class="prof-ico">⚡</span><span class="prof-active-tag">✓ AKTİF</span><span class="prof-tag green">Seri &amp; Akıcı</span></div>
+              <div class="prof-title">Genel Hızlı</div>
+              <div class="prof-desc">Günlük tarayıcı &amp; genel hız: BBR2 + Nagle kapalı + 5 GHz + %100 güç + MTU 1500 + Kota kilidi.</div>
+              <button class="btn-primary sm full prof-btn" data-default-txt="Genel Hızlı">Genel Hızlı</button>
+            </div>
+
+            <div class="profile-card cinema-hi" data-profile="cinema">
+              <div class="prof-top"><span class="prof-ico">🎬</span><span class="prof-active-tag">✓ AKTİF</span><span class="prof-tag gold">BBR2 Akış</span></div>
+              <div class="prof-title">Dizi &amp; Film</div>
+              <div class="prof-desc">BBR2, 5 GHz, %100 güç, kopmasız dolaşım, DoSvc &amp; Kota kilidi.</div>
+              <button class="btn-gold sm full prof-btn" data-default-txt="Sinema Modu">Sinema Modu</button>
+            </div>
+
+            <div class="profile-card" data-profile="gaming">
+              <div class="prof-top"><span class="prof-ico">🎯</span><span class="prof-active-tag">✓ AKTİF</span><span class="prof-tag green">Düşük Ping</span></div>
+              <div class="prof-title">Oyun (FPS/MOBA)</div>
+              <div class="prof-desc">CUBIC, Nagle kapalı, Coalescing/Booster kapalı (sıfır spike).</div>
+              <button class="btn-primary sm full prof-btn" data-default-txt="Oyun Modu">Oyun Modu</button>
+            </div>
+
+            <div class="profile-card mobile-hi" data-profile="mobile">
+              <div class="prof-top"><span class="prof-ico">📱</span><span class="prof-active-tag">✓ AKTİF</span><span class="prof-tag blue">4G/5G + Kota</span></div>
+              <div class="prof-title">Mobil Hotspot</div>
+              <div class="prof-desc">Telefon 4G/5G paylaşımında hız (BBR2 + 1420 MTU) ve arka plan Windows kota koruma!</div>
+              <button class="btn-outline sm full prof-btn" data-default-txt="Mobil Modu">Mobil Modu</button>
+            </div>
+
+            <div class="profile-card" data-profile="download">
+              <div class="prof-top"><span class="prof-ico">🚀</span><span class="prof-active-tag">✓ AKTİF</span><span class="prof-tag">Maks Hız</span></div>
+              <div class="prof-title">Yüksek İndirme</div>
+              <div class="prof-desc">BBR2 + ECN + RSS + Fast Open + Verimlilik Arttırıcı tam hız.</div>
+              <button class="btn-outline sm full prof-btn" data-default-txt="İndirme Modu">İndirme Modu</button>
+            </div>
+
+            <div class="profile-card" data-profile="study">
+              <div class="prof-top"><span class="prof-ico">🎓</span><span class="prof-active-tag">✓ AKTİF</span><span class="prof-tag">Stabilite</span></div>
+              <div class="prof-title">Ders &amp; Toplantı</div>
+              <div class="prof-desc">Zoom/Meet düşük gecikme, kopmasız Wi-Fi ve arka plan kilidi.</div>
+              <button class="btn-outline sm full prof-btn" data-default-txt="Ders Modu">Ders Modu</button>
+            </div>
+
+            <div class="profile-card" data-profile="default">
+              <div class="prof-top"><span class="prof-ico">↺</span><span class="prof-active-tag">✓ AKTİF</span><span class="prof-tag">Geri Al</span></div>
+              <div class="prof-title">Varsayılan</div>
+              <div class="prof-desc">Tüm TCP, BBR2, MTU (1500), Nagle ve güç ayarlarını sıfırlar.</div>
+              <button class="btn-outline sm full prof-btn" data-default-txt="Varsayılan">Varsayılan</button>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <div><div class="card-title">DONANIM, TCP &amp; EVRENSEL BAĞDAŞTIRICI AYARLARI</div><div class="card-sub" id="boostAdapterLine">Adaptör yükleniyor...</div></div>
+                <div class="inline-form">
+                  <span class="pill subtle mono" id="boostVendorPill">Sürücü: --</span>
+                  <span class="pill subtle" id="boostAdminPill">Yönetici: --</span>
+                </div>
+              </div>
+              <div class="setting-rows">
+                <div class="s-row">
+                  <div><div class="s-title">Otomatik Oyun Algılayıcı (Auto-Game Mode)</div><div class="s-desc">Valorant, CS2, LoL, Fortnite vb. açıldığında otomatik Oyun Moduna geçer.</div></div>
+                  <label class="switch"><input type="checkbox" id="chkAutoGameMode" /><span class="slider"></span></label>
+                </div>
+                <div class="s-row">
+                  <div><div class="s-title">Windows 11 TCP Motoru (BBR2 / CUBIC)</div><div class="s-desc">BBR2: Film/Dizi &amp; Mobil Veri. CUBIC: Rekabetçi oyun.</div></div>
+                  <select class="select-sm mono" id="selCongestion"><option value="bbr2">BBR2 (Film / Mobil)</option><option value="cubic">CUBIC (Oyun / Standart)</option></select>
+                </div>
+                <div class="s-row">
+                  <div><div class="s-title">Aktif Wi-Fi Kota Koruyucu (Tarifeli Bağlantı)</div><div class="s-desc" id="meteredSsidDesc">Windows Update arka plan indirmelerini keser.</div></div>
+                  <label class="switch"><input type="checkbox" data-boost-toggle="metered_active_wifi" /><span class="slider"></span></label>
+                </div>
+                <div class="s-row">
+                  <div><div class="s-title">Windows Teslim İyileştirme (DoSvc) Duraklat</div><div class="s-desc">Arka plan P2P güncelleme trafiğini kesip tüm hattı oyuna/filme verir.</div></div>
+                  <label class="switch"><input type="checkbox" data-boost-toggle="dosvc_paused" /><span class="slider"></span></label>
+                </div>
+                <div class="s-row">
+                  <div><div class="s-title">Wi-Fi Güç Tasarrufunu Kapat (Maksimum Performans)</div><div class="s-desc">Kartın uyku moduna geçip hız/ping düşürmesini engeller.</div></div>
+                  <label class="switch"><input type="checkbox" data-boost-toggle="wifi_power_max" /><span class="slider"></span></label>
+                </div>
+                <div class="s-row">
+                  <div><div class="s-title">Nagle Algoritmasını Kapat (TCPNoDelay)</div><div class="s-desc">Seçili bağdaştırıcıda oyun ve sesli sohbet pingini düşürür.</div></div>
+                  <label class="switch"><input type="checkbox" data-boost-toggle="nagle_disabled" /><span class="slider"></span></label>
+                </div>
+                <div class="s-row">
+                  <div><div class="s-title">Windows Ağ Kısıtlama İndeksini Kaldır</div><div class="s-desc">Multimedya oynatırken ağ paket hızının kısıtlanmasını önler.</div></div>
+                  <label class="switch"><input type="checkbox" data-boost-toggle="throttling_disabled" /><span class="slider"></span></label>
+                </div>
+                <div class="s-row">
+                  <div><div class="s-title">Tercih Edilen Bant / Dolaşım (Wi-Fi)</div><div class="s-desc" id="valPrefBand">Mevcut: --</div></div>
+                  <div class="inline-form">
+                    <select class="select-sm" id="selPrefBand"><option value="0">Tercih Yok</option><option value="1">2.4 GHz</option><option value="2">5 GHz</option></select>
+                    <select class="select-sm" id="selRoam"><option value="0">Roam: En Düşük</option><option value="1">Roam: Düşük</option><option value="2">Roam: Orta</option><option value="3">Roam: Yüksek</option><option value="4">Roam: En Yüksek</option></select>
+                  </div>
+                </div>
+                <div class="s-row">
+                  <div><div class="s-title">Optimal MTU (Mobil 1420 / Fiber 1500)</div><div class="s-desc" id="mtuStatusLine">Mevcut MTU: 1500</div></div>
+                  <div class="inline-form">
+                    <input type="number" class="input-sm mono" id="inpMtu" value="1500" min="1280" max="1500" />
+                    <button class="btn-outline sm" id="btnApplyMtu">Uygula</button>
+                  </div>
+                </div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div><div class="card-title">BANT GENİŞLİĞİ &amp; MOBİL KOTA KORUYUCU</div><div class="card-sub">Oyun/film veya mobil hotspot sırasında hattı tüketen uygulamaları durdur</div></div>
+                <button class="btn-outline sm" id="btnRefreshApps">↻ Yenile</button>
+              </div>
+              <div class="apps-list" id="activeAppsList"></div>
+              <div class="tcp-telemetry-bar">
+                <span>Motor: <b id="stTcpCong">--</b></span>
+                <span>Auto-Tuning: <b id="stTcpAuto">--</b></span>
+                <span>RSS: <b id="stTcpRss">--</b></span>
+                <span>Gateway: <b class="mono" id="stGatewayIp">--</b></span>
+                <span>Yayın Gücü: <b id="stTxPower">--</b></span>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 4A. DEDICATED GAMING BUFFERBLOAT LAB ================= -->
+        <section class="tab-view" id="view-gamelab">
+          <div class="section-bar">
+            <div>
+              <h2>🎯 Oyun Bufferbloat &amp; Ping Spike Test Arenası</h2>
+              <p class="muted">Online FPS/MOBA oyunları için özel: 3 paralel sürekli upload akışıyla hattı doyurarak gerçek Upload Bufferbloat, P95 pik gecikme, paket kaybı ve 6 oyun sunucusunu test eder (Waveform standardı, ~2–5 MB).</p>
+            </div>
+            <div class="bar-controls">
+              <button class="btn-outline" id="btnGameGwCheck">◎ Modem vs İnternet</button>
+              <button class="btn-outline" id="btnGameApplyProf">🎯 Oyun Profilini Uygula</button>
+              <button class="btn-primary" id="btnRunGameBloat">▶ Oyun Bufferbloat Testini Başlat</button>
+            </div>
+          </div>
+
+          <div class="grid-5">
+            <div class="card grade-card">
+              <div class="metric-k">OYUN BUFFERBLOAT NOTU</div>
+              <div class="grade-val" id="gGrade">--</div>
+              <div class="muted" id="gScoreTxt">Skor: --/100</div>
+            </div>
+            <div class="card mini-tile">
+              <div class="metric-k">UPLOAD BLOAT ARTIŞI</div>
+              <div class="metric-v mono" style="margin-top:6px" id="gUlBloat">-- ms</div>
+              <div class="muted" style="margin-top:4px" id="gUlSpeed">Upload: -- Mbps</div>
+            </div>
+            <div class="card mini-tile">
+              <div class="metric-k">BOŞTA → YÜKTE / PİK PİNG</div>
+              <div class="metric-v mono" style="margin-top:6px" id="gPingRange">-- ms</div>
+              <div class="muted" style="margin-top:4px" id="gPeakPing">Pik: -- ms</div>
+            </div>
+            <div class="card mini-tile">
+              <div class="metric-k">JİTTER &amp; PAKET KAYBI</div>
+              <div class="metric-v mono" style="margin-top:6px" id="gJitterLoss">--</div>
+              <div class="muted" style="margin-top:4px" id="gDataUsed">Kota dostu test</div>
+            </div>
+            <div class="card mini-tile">
+              <div class="metric-k">OYUN HAZIRLIK KARARI</div>
+              <div class="metric-v" style="margin-top:6px;font-size:12.5px;white-space:normal" id="gVerdict">Test bekleniyor</div>
+            </div>
+          </div>
+
+          <div class="card strip-card">
+            <div>
+              <div class="s-title">🎯 Oyun Özel Darboğaz Teşhisi</div>
+              <div class="s-desc" id="gAdvice">Testi başlattığında Upload Bufferbloat, yerel modem gecikmesi ve oyun sunucusu tepkisine göre nokta atışı öneri üretilir.</div>
+            </div>
+            <span class="pill subtle mono" id="gGwBadge">Gateway: --</span>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <div><div class="card-title">CANLI OYUN SUNUCUSU PİNG &amp; JİTTER MATRİSİ</div><div class="card-sub">Cloudflare İstanbul, Valve/CS2 Steam, Riot/Valorant, AWS Milano, AWS Frankfurt &amp; AWS İrlanda (TCP Bölge Ping)</div></div>
+              </div>
+              <div class="ping-list" id="gServersGrid">
+                <div class="empty-msg">Oyun Bufferbloat testini başlattığınızda 6 oyun sunucusunun anlık ping &amp; jitter değerleri burada listelenir.</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div><div class="card-title">GECİKME KARŞILAŞTIRMA &amp; ÖNCE/SONRA TEST GEÇMİŞİ</div><div class="card-sub">Boşta vs Upload Yükü vs Pik Ping görsel farkı ve geçmiş test kayıtların</div></div>
+              </div>
+              <div class="bloat-bars" id="gBloatBars">
+                <div class="empty-msg">Test sonrası görsel ping karşılaştırması burada görünür.</div>
+              </div>
+              <div class="card-title" style="margin:12px 0 6px;font-size:10.5px;color:var(--text-muted)">SON OYUN TESTLERİ (ÖNCE / SONRA KIYASLA)</div>
+              <div class="ping-list" id="gHistoryList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 4B. DEDICATED CINEMA / FILM BUFFERBLOAT LAB ================= -->
+        <section class="tab-view" id="view-cinemalab">
+          <div class="section-bar">
+            <div>
+              <h2>🎬 Film &amp; Dizi İzleme Bufferbloat &amp; Akış Laboratuvarı</h2>
+              <p class="muted">4K / 1080p film ve dizi akışı için özel: 3 paralel video-parça indirme akışıyla gerçek Download Bufferbloat, P95 gecikme, akış kararlılığı %, donma riski ve 6 Video CDN'i test eder (~4–8 MB).</p>
+            </div>
+            <div class="bar-controls">
+              <button class="btn-outline" id="btnCinemaApplyProf">🎬 Sinema (BBR2) Uygula</button>
+              <button class="btn-gold" id="btnRunCinemaBloat">▶ Film Bufferbloat Testini Başlat</button>
+            </div>
+          </div>
+
+          <div class="grid-5">
+            <div class="card grade-card">
+              <div class="metric-k">AKIŞ BUFFERBLOAT NOTU</div>
+              <div class="grade-val" id="cGrade">--</div>
+              <div class="muted" id="cFreezeRisk">Donma Riski: --</div>
+            </div>
+            <div class="card mini-tile">
+              <div class="metric-k">ÖNERİLEN MAKS KALİTE</div>
+              <div class="metric-v" style="color:var(--gold);margin-top:6px;font-size:13.5px" id="cMaxQuality">--</div>
+              <div class="muted" style="margin-top:4px" id="cDlSpeed">İndirme: -- Mbps</div>
+            </div>
+            <div class="card mini-tile">
+              <div class="metric-k">DOWNLOAD BLOAT ARTIŞI</div>
+              <div class="metric-v mono" style="margin-top:6px" id="cDlBloat">-- ms</div>
+              <div class="muted" style="margin-top:4px" id="cPingRange">Boşta → Yükte: --</div>
+            </div>
+            <div class="card mini-tile">
+              <div class="metric-k">AKIŞ KARARLILIĞI</div>
+              <div class="metric-v mono" style="color:var(--accent);margin-top:6px" id="cStability">--%</div>
+              <div class="muted" style="margin-top:4px">Video parça hız tutarlılığı</div>
+            </div>
+            <div class="card mini-tile">
+              <div class="metric-k">BOŞTA PİNG / JİTTER</div>
+              <div class="metric-v mono" style="margin-top:6px" id="cIdlePing">-- ms</div>
+              <div class="muted" style="margin-top:4px" id="cDataUsed">~4.5 MB video testi</div>
+            </div>
+          </div>
+
+          <div class="card strip-card">
+            <div>
+              <div class="s-title">🎬 Sinema Akış Özel Tavsiyesi</div>
+              <div class="s-desc" id="cAdvice">Film ve dizi izlerken donma yaşamamak için BBR2 Sinema Modu, 5 GHz BSSID sabitleme ve AdGuard DNS kombinasyonu önerilir.</div>
+            </div>
+            <span class="pill subtle mono" id="cGwBadge">Gateway: --</span>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <div><div class="card-title">VİDEO &amp; YAYIN CDN PİNG MATRİSİ</div><div class="card-sub">YouTube / GoogleVideo, Netflix CDN, Twitch, Fastly / Disney+ ve Cloudflare CDN</div></div>
+              </div>
+              <div class="ping-list" id="cServersGrid">
+                <div class="empty-msg">Film Bufferbloat testini başlattığınızda 5 video platformu CDN gecikmesi burada listelenir.</div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div><div class="card-title">AKIŞ GECİKME GRAFİĞİ &amp; ÖNCE/SONRA TEST GEÇMİŞİ</div><div class="card-sub">Boşta vs İndirme Yükü gecikmesi ve geçmiş Sinema testlerin</div></div>
+              </div>
+              <div class="bloat-bars" id="cBloatBars">
+                <div class="empty-msg">Test sonrası görsel akış karşılaştırması burada görünür.</div>
+              </div>
+              <div class="card-title" style="margin:12px 0 6px;font-size:10.5px;color:var(--text-muted)">SON FİLM / AKIŞ TESTLERİ (ÖNCE / SONRA KIYASLA)</div>
+              <div class="ping-list" id="cHistoryList"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 5. DNS & DIAGNOSTICS ================= -->
+        <section class="tab-view" id="view-dns">
+          <div class="section-bar">
+            <div>
+              <h2>Evrensel DNS Yönetimi &amp; Ağ Teşhisi</h2>
+              <p class="muted">Seçili bağdaştırıcıda (GSB Wi-Fi, Mobil Hotspot veya Ethernet) tek tıkla DNS değiştirin ve gerçek UDP 53 hız testi yapın.</p>
+            </div>
+            <div class="bar-controls">
+              <button class="btn-outline" id="btnFlushDns">DNS Önbelleğini Temizle</button>
+              <button class="btn-outline" id="btnBenchDns">⚡ DNS Hız Testi Yap</button>
+              <button class="btn-primary" id="btnAutoFastestDns">🏆 En Hızlı DNS'i Bul &amp; Uygula</button>
+            </div>
+          </div>
+
+          <div class="card strip-card">
+            <div class="strip-group"><div><div class="s-title">Akıllı GSB Portal DNS Koruması</div><div class="s-desc">Özel DNS açıkken wifi.gsb.gov.tr çözümlenemezse giriş/kota yenileme anında geçici olarak Yurt DNS'ine dönüp geri alır.</div></div></div>
+            <label class="switch"><input type="checkbox" id="chkSmartPortalDns" checked /><span class="slider"></span></label>
+          </div>
+
+          <div class="tip-row" id="dnsHijackBanner" style="display:none;border-color:rgba(229,184,75,0.65);background:rgba(229,184,75,0.08);color:var(--text)"></div>
+
+          <div class="grid-4">
+            <div class="card mini-tile"><div class="metric-k">HEDEF BAĞDAŞTIRICI</div><div class="metric-v" id="dnsAdapter">--</div></div>
+            <div class="card mini-tile"><div class="metric-k">DNS MODU</div><div class="metric-v" id="dnsMode">--</div></div>
+            <div class="card mini-tile"><div class="metric-k">AKTİF DNS SUNUCULARI</div><div class="metric-v mono" id="dnsServers">--</div></div>
+            <div class="card mini-tile"><div class="metric-k">GSB PORTAL ÇÖZÜMLEME</div><div class="metric-v mono" id="dnsPortalRes">--</div></div>
+          </div>
+
+          <div class="dns-grid" id="dnsPresetGrid"></div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><div><div class="card-title">ÖZEL IPV4 DNS AYARLA</div><div class="card-sub">Birincil ve ikincil DNS sunucusunu uygulayın</div></div></div>
+              <div class="form-stack">
+                <label class="field-lbl">Birincil DNS (IPv4)<input type="text" class="input mono" id="inpDns1" placeholder="Örn: 1.1.1.1" /></label>
+                <label class="field-lbl">İkincil DNS (Opsiyonel)<input type="text" class="input mono" id="inpDns2" placeholder="Örn: 1.0.0.1" /></label>
+                <button class="btn-primary" id="btnApplyCustomDns">Özel DNS Uygula</button>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div><div class="card-title">CANLI PİNG, JİTTER &amp; ERİŞİM TESTİ</div><div class="card-sub">GSB Portal, Oyun ve Video sunucularına TCP gecikme ölçümü</div></div>
+                <button class="btn-outline sm" id="btnRunPing">Test Et</button>
+              </div>
+              <div class="ping-list" id="pingResultsList"><div class="empty-msg">Ölçüm yapmak için <b>Test Et</b> butonuna basın.</div></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 6. ACCOUNTS VAULT (FORTRESS DPAPI + MASTER PIN) ================= -->
+        <section class="tab-view" id="view-accounts">
+          <div class="section-bar">
+            <div><h2>Kayıtlı GSB Hesap Kasası (NIST AES-256-GCM + scrypt 32MB + DPAPI V2)</h2><p class="muted">Kimlik bilgileri yalnızca bu bilgisayarda <b>Donanım Entropili Windows DPAPI V2</b> + <b>NTFS Kullanıcı Kilidi</b> ile şifrelenir. İsteğe bağlı Ana PIN ile <b>NIST AES-256-GCM (AEAD) + scrypt (32 MB)</b> katmanı devreye girer.</p></div>
+            <div class="bar-controls">
+              <button class="btn-outline sm" id="btnExportVault" title="Taşınabilir 600K PBKDF2 şifreli .gsbvault yedeği al">📦 Şifreli Yedek Al</button>
+              <button class="btn-outline sm" id="btnImportVault" title="Şifreli .gsbvault yedeğini geri yükle">📥 Yedek Geri Yükle</button>
+              <button class="btn-outline sm" id="btnImportIni">Eski config.ini</button>
+              <button class="btn-primary" id="btnAddAccount">+ Hesap Ekle</button>
+            </div>
+          </div>
+          <div class="card strip-card" id="vaultSecurityBar">
+            <div>
+              <div class="s-title" id="vaultProtTitle">🔒 Koruma Seviyesi: DPAPI + Donanım Entropisi (V2)</div>
+              <div class="s-desc" id="vaultProtDesc">Üst düzey koruma için Kasa Ana Şifresi (PIN) eklerseniz, bir saldırgan Windows oturumunuza erişse dahi PIN olmadan T.C. ve şifrenizi çözemez.</div>
+            </div>
+            <div class="inline-form">
+              <button class="btn-gold sm" id="btnVaultSetPin">🔒 Ana PIN Belirle</button>
+              <button class="btn-primary sm" id="btnVaultUnlock" style="display:none">🔓 Kasayı Aç</button>
+              <button class="btn-outline sm" id="btnVaultLock" style="display:none">🔒 Kilitle</button>
+              <button class="btn-danger-outline sm" id="btnVaultRemovePin" style="display:none">PIN Kaldır</button>
+              <button class="btn-outline sm" id="btnVaultResetEmpty" style="display:none">Boş Kasa PIN Sıfırla</button>
+            </div>
+          </div>
+          <div class="accounts-grid" id="accountsGrid"></div>
+        </section>
+
+        <!-- ================= 7. 12-LAYER CYBERSECURITY & ANTI-RAT CENTER ================= -->
+        <section class="tab-view" id="view-privacy">
+          <div class="section-bar">
+            <div>
+              <h2>🛡 Kod Bütünlüğü, Ağ Güvenliği &amp; Gizlilik Denetim Merkezi</h2>
+              <p class="muted">Kaynak dosya SHA-256 bütünlüğünü, tanımlı Python AST/imza kurallarını ve yerel ağ güvenliğini (ARP, Firewall, Proxy, TLS) şeffaf biçimde denetleyin.</p>
+            </div>
+            <div class="bar-controls">
+              <button class="btn-outline" id="btnCopyDiag">📋 Maskeli Rapor Kopyala</button>
+              <button class="btn-primary" id="btnReverifySec">🛡 Güvenlik Denetimi Yap</button>
+              <button class="btn-outline" id="btnOpenDataDir">📂 Veri Klasörü</button>
+              <button class="btn-danger-outline" id="btnWipeData">Verileri Sil</button>
+            </div>
+          </div>
+
+          <!-- Hero Integrity + AST Anti-RAT Score -->
+          <div class="card sec-hero" id="secHeroCard">
+            <div class="hero-top" style="margin-bottom:10px">
+              <div>
+                <div class="hero-title" id="secIntegrityTitle">Yerel Güvenlik Denetimleri Çalışıyor...</div>
+                <div class="hero-sub" id="secIntegrityMsg">SHA-256 kod bütünlüğü + statik Python AST kuralları + canlı ağ/soket denetimi</div>
+              </div>
+              <div class="inline-form">
+                <span class="pill mono" id="secOverallScorePill">SKOR: --/100</span>
+                <span class="pill" id="secStatusPill">DENETLENİYOR</span>
+              </div>
+            </div>
+            <div class="grid-4" style="margin-bottom:10px">
+              <div class="metric-tile"><div class="metric-k">SHA-256 &amp; DROPPER</div><div class="metric-v" id="secShaTile">--</div></div>
+              <div class="metric-tile"><div class="metric-k">STATİK AST KURAL TARAMA</div><div class="metric-v" id="secAstTile">--</div></div>
+              <div class="metric-tile"><div class="metric-k">ARP MITM &amp; FIREWALL</div><div class="metric-v" id="secArpFwTile">--</div></div>
+              <div class="metric-tile"><div class="metric-k">EVIL TWIN TLS &amp; HOSTS</div><div class="metric-v" id="secHostsTile">--</div></div>
+            </div>
+            <div class="tips-list">
+              <div class="tip-row mono"><b>Resmi Master SHA-256 Parmak İzi:</b> <span id="secMasterHash" style="color:var(--gold);user-select:text">--</span></div>
+              <div class="tip-row" id="secCertLine"><b>GSB Resmi TLS Sertifikası (Evil Twin Kontrolü):</b> Kontrol ediliyor...</div>
+            </div>
+          </div>
+
+          <!-- AST Findings Box (shows 0 threats or exact file/line if tampered!) -->
+          <div class="card">
+            <div class="card-head">
+              <div><div class="card-title">ANTİ-RAT / ANTİ-TROJAN / ANTİ-STEALER AST KOD TARAMA SONUCU</div><div class="card-sub" id="secAstSub">Dinamik kod çalıştırma, shell komut enjeksiyonu, Discord/Telegram veri sızdırma, klavye dinleme ve tarayıcı şifre hırsızlığı imzaları taranır</div></div>
+              <span class="pill" id="secAstBadge">TEMİZ</span>
+            </div>
+            <div class="ping-list" id="secAstFindings"></div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head">
+                <div><div class="card-title">YEREL VERİ DEPOLAMA &amp; ŞİFRELEME</div><div class="card-sub" id="privDataDir">--</div></div>
+                <span class="pill">100% YEREL</span>
+              </div>
+              <div class="tips-list" style="margin-bottom:10px">
+                <div class="tip-row"><b>Şifreleme:</b> <span id="privEnc">--</span></div>
+                <div class="tip-row"><b>Telemetri / Bulut:</b> <span id="privTel" style="color:var(--accent)">--</span></div>
+              </div>
+              <div class="ping-list" id="privFileList"></div>
+            </div>
+
+            <div class="card">
+              <div class="card-head">
+                <div><div class="card-title">CANLI ÖZ-SÜREÇ SOKET DENETÇİSİ &amp; İZİNLİ AĞ HARİTASI</div><div class="card-sub" id="secPidLine">PID soketleri kontrol ediliyor</div></div>
+                <span class="pill subtle">0 C2 / 0 İZLEYİCİ</span>
+              </div>
+              <div class="ping-list" id="secSelfSockets" style="margin-bottom:10px"></div>
+              <div class="ping-list" id="privNetMap"></div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 8. SETTINGS & THEMES ================= -->
+        <section class="tab-view" id="view-settings">
+          <div class="card">
+            <div class="card-head"><div><div class="card-title">ARAYÜZ TARZI &amp; GÖRÜNÜM TEMALARI</div><div class="card-sub">Yüksek okunabilirlikli 5 farklı profesyonel tema tarzı</div></div></div>
+            <div class="theme-grid" id="themeGrid">
+              <button class="theme-card" data-theme-pick="komuta"><div class="swatches"><i style="background:#0f1419"></i><i style="background:#1c242d"></i><i style="background:#34d399"></i><i style="background:#e8b94e"></i></div><div class="tc-name">Komuta (Varsayılan)</div><div class="tc-desc">Sıcak çelik ve pirinç vurgulu taktik arayüz.</div></button>
+              <button class="theme-card" data-theme-pick="emerald"><div class="swatches"><i style="background:#091311"></i><i style="background:#11221e"></i><i style="background:#10b981"></i><i style="background:#6ee7b7"></i></div><div class="tc-name">Zümrüt Siber</div><div class="tc-desc">Derin karbon zemin üzerinde canlı zümrüt.</div></button>
+              <button class="theme-card" data-theme-pick="paper"><div class="swatches"><i style="background:#f5f2eb"></i><i style="background:#ffffff"></i><i style="background:#15803d"></i><i style="background:#b45309"></i></div><div class="tc-name">Kâğıt &amp; Mürekkep</div><div class="tc-desc">Göz yormayan sıcak açık kâğıt zemin.</div></button>
+              <button class="theme-card" data-theme-pick="phosphor"><div class="swatches"><i style="background:#070d08"></i><i style="background:#0f1b11"></i><i style="background:#39ff7a"></i><i style="background:#16a34a"></i></div><div class="tc-name">Fosfor (Nostaljik)</div><div class="tc-desc">Klasik konsol &amp; enstrüman estetiği.</div></button>
+              <button class="theme-card" data-theme-pick="graphite"><div class="swatches"><i style="background:#14161a"></i><i style="background:#1e2128"></i><i style="background:#38bdf8"></i><i style="background:#e2e8f0"></i></div><div class="tc-name">Grafit Minimal</div><div class="tc-desc">Nötr koyu gri, sade modern görünüm.</div></button>
+            </div>
+          </div>
+
+          <div class="card">
+            <div class="card-head"><div><div class="card-title">BAŞKA CİHAZ BAĞLIYSA DAVRANIŞ (GSB)</div><div class="card-sub">Aynı GSB hesabında başka bir cihaz algılandığında ne yapılsın?</div></div></div>
+            <div class="policy-grid" id="settingsPolicyGrid">
+              <label class="policy-card"><input type="radio" name="otherPolicy" value="ask" /><div><div class="s-title">Her zaman bana sor (Önerilen)</div><div class="s-desc">Onay penceresi açar.</div></div></label>
+              <label class="policy-card"><input type="radio" name="otherPolicy" value="kick" /><div><div class="s-title">Otomatik olarak diğer cihazı at</div><div class="s-desc">Eski oturumu kapatıp bağlar.</div></div></label>
+              <label class="policy-card"><input type="radio" name="otherPolicy" value="notify" /><div><div class="s-title">Atma, sadece bildir</div><div class="s-desc">Diğer cihaza dokunmaz.</div></div></label>
+            </div>
+          </div>
+
+          <div class="grid-2">
+            <div class="card">
+              <div class="card-head"><div class="card-title">AUTO-PİLOT &amp; AKILLI BAĞLANTI</div></div>
+              <div class="setting-rows">
+                <div class="s-row"><div><div class="s-title">Auto-Pilot (7/24 Keep-Alive)</div><div class="s-desc">GSB Wi-Fi oturumu düştüğünde otomatik yeniler.</div></div><label class="switch"><input type="checkbox" id="setAutoPilot" /><span class="slider"></span></label></div>
+                <div class="s-row"><div><div class="s-title">Otomatik Oyun Modu Algılayıcı</div><div class="s-desc">Valorant, CS2, LoL vb. açıldığında otomatik Oyun Profilini açar.</div></div><label class="switch"><input type="checkbox" id="setAutoGame" /><span class="slider"></span></label></div>
+                <div class="s-row"><div><div class="s-title">Otomatik GSBWIFI Ağına Geç</div><div class="s-desc">Portal erişilemezse hedef Wi-Fi ağına geçer.</div></div><label class="switch"><input type="checkbox" id="setAutoSsid" /><span class="slider"></span></label></div>
+                <div class="s-row"><div><div class="s-title">Akıllı Otomatik Modem Geçişi</div><div class="s-desc">Sinyal düşünce çok daha güçlü GSB modemine geçer.</div></div><label class="switch"><input type="checkbox" id="setAutoBestAp" /><span class="slider"></span></label></div>
+                <div class="s-row"><div><div class="s-title">Uykudan Uyanınca &amp; 8 Saat Sınırında Yenile</div><div class="s-desc">PC uykudan uyandığında veya 8 saatlik KYK oturum süresi dolmadan otomatik yeniler.</div></div><label class="switch"><input type="checkbox" id="setWakeRenew" /><span class="slider"></span></label></div>
+                <div class="s-row"><div><div class="s-title">Otomatik Yedek Hesaba Geç (Kota Devri)</div><div class="s-desc">Aktif GSB kotası 0.25 GB altına düşünce kasadaki en yüksek kotalı yedek hesaba otomatik geçer.</div></div><label class="switch"><input type="checkbox" id="setAutoFailover" /><span class="slider"></span></label></div>
+                <div class="s-row"><div><div class="s-title">Yoğun Saat Modu &amp; Deneme</div><div class="s-desc">Akşam saatleri uyarlanabilir deneme sayısı.</div></div><div class="inline-form"><label class="switch"><input type="checkbox" id="setPeakHour" /><span class="slider"></span></label><input type="number" class="input-sm mono" id="setRetries" min="1" max="15" value="6" style="width:58px" /></div></div>
+              </div>
+            </div>
+
+            <div class="card">
+              <div class="card-head"><div class="card-title">SİSTEM &amp; KOTA KORUMASI</div></div>
+              <div class="setting-rows">
+                <div class="s-row"><div><div class="s-title">Kasa Otomatik Kilit Süresi</div><div class="s-desc">Hareketsizlik sonrası Ana PIN belleği sıfırlanarak kasa otomatik kilitlenir.</div></div><select class="select-sm mono" id="setVaultAutoLock"><option value="3">3 dk (En Güvenli)</option><option value="5" selected>5 dk (Önerilen)</option><option value="15">15 dk</option></select></div>
+                <div class="s-row"><div><div class="s-title">Düşük Kota Uyarı Eşiği (GB)</div><div class="s-desc">Kalan GSB genel kotası bu değerin altına düşünce uyarır.</div></div><input type="number" class="input-sm mono" id="setLowQuota" min="0.5" max="30" step="0.5" value="2" /></div>
+                <div class="s-row"><div><div class="s-title">Mobil Hotspot Günlük Uyarı (GB)</div><div class="s-desc">Telefon internetinde günlük harcama bu eşiği aşarsa uyarır.</div></div><input type="number" class="input-sm mono" id="setMobileWarn" min="0.2" max="50" step="0.2" value="1" /></div>
+                <div class="s-row"><div><div class="s-title">Hedef GSB Wi-Fi Adı (SSID)</div><div class="s-desc">Otomatik geçiş ve GSB filtresi için ağ adı.</div></div><input type="text" class="input-sm mono" id="setTargetSsid" value="GSBWIFI" style="width:120px" /></div>
+                <div class="s-row"><div><div class="s-title">Windows ile Otomatik Başlat</div><div class="s-desc">Sistem açılışında tepsiye küçültülmüş başlar.</div></div><label class="switch"><input type="checkbox" id="setStartup" /><span class="slider"></span></label></div>
+                <div class="s-row"><div><div class="s-title">Kapatınca Sistem Tepsisine Küçült</div><div class="s-desc">Arka planda Auto-Pilot çalışmaya devam eder.</div></div><label class="switch"><input type="checkbox" id="setMinTray" /><span class="slider"></span></label></div>
+                <div class="s-row"><div><div class="s-title">Masaüstü Bildirimleri</div><div class="s-desc">Bağlantı, kota, oyun modu ve güvenlik uyarıları.</div></div><label class="switch"><input type="checkbox" id="setNotif" /><span class="slider"></span></label></div>
+                <div class="s-row"><div><div class="s-title">Otomatik Güncelleme Kontrolü</div><div class="s-desc">Açılışta github.com/9kavn/GSB_APEX üzerinden yeni sürüm kontrolü yapar (kapatılabilir).</div></div><div class="inline-form"><button class="btn-outline sm" id="btnCheckUpdatesNow">Kontrol Et</button><label class="switch"><input type="checkbox" id="setAutoCheckUpdates" checked /><span class="slider"></span></label></div></div>
+              </div>
+            </div>
+          </div>
+        </section>
+
+        <!-- ================= 9. LIVE LOGS ================= -->
+        <section class="tab-view" id="view-logs">
+          <div class="section-bar">
+            <div><h2>Canlı Sistem Günlüğü</h2><p class="muted">T.C. Kimlik numaraları ve şifreler güvenlik gereği otomatik maskelenir, günlüğe asla yazılmaz.</p></div>
+            <div class="bar-controls">
+              <div class="segmented" id="logFilterGroup">
+                <button class="seg-btn active" data-lvl="ALL">Tümü</button>
+                <button class="seg-btn" data-lvl="SUCCESS">Başarılı</button>
+                <button class="seg-btn" data-lvl="BOOST">Hızlandırma</button>
+                <button class="seg-btn" data-lvl="WARN">Uyarı</button>
+                <button class="seg-btn" data-lvl="ERROR">Hata</button>
+              </div>
+              <button class="btn-outline sm" id="btnExportLogs">Dışa Aktar (.txt)</button>
+              <button class="btn-outline sm" id="btnClearLogs">Temizle</button>
+            </div>
+          </div>
+          <div class="card terminal-card"><div class="terminal-box mono" id="logContainer"></div></div>
+        </section>
+      </main>
+    </div>
+  </div>
+
+  <!-- MODALS -->
+  <div class="modal-backdrop" id="accountModal">
+    <div class="modal">
+      <div class="modal-head"><h3 id="accModalTitle">Yeni GSB Hesabı Ekle</h3><button class="icon-btn" id="btnCloseAccModal">✕</button></div>
+      <div class="form-stack">
+        <input type="hidden" id="accEditId" />
+        <label class="field-lbl">Hesap Etiketi<input type="text" class="input" id="accLabel" placeholder="Ana Hesap" /></label>
+        <label class="field-lbl">T.C. Kimlik Numarası<input type="text" class="input mono" id="accTc" maxlength="11" placeholder="11 haneli T.C. Kimlik No" /></label>
+        <label class="field-lbl">GSB Wi-Fi Şifresi<input type="password" class="input" id="accPass" placeholder="GSB Wi-Fi şifreniz" /></label>
+        <label class="check-row"><input type="checkbox" id="accSetActive" checked /><span>Kaydettikten sonra aktif hesap yap</span></label>
+        <div class="modal-actions"><button class="btn-outline" id="btnCancelAcc">İptal</button><button class="btn-primary" id="btnSaveAcc">DPAPI Şifrele &amp; Kaydet</button></div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="otherDeviceModal">
+    <div class="modal">
+      <div class="modal-head"><h3>Başka Bir Cihaz Bağlı</h3><button class="icon-btn" id="btnCloseOtherModal">✕</button></div>
+      <p class="muted" style="margin:10px 0 18px">Bu GSB hesabında başka bir cihazda aktif oturum görünüyor. Diğer cihazı kapatıp bu bilgisayarı bağlamak ister misiniz?</p>
+      <div class="modal-actions"><button class="btn-outline" id="btnOtherCancel">Vazgeç</button><button class="btn-primary" id="btnOtherKick">Diğer Cihazı At &amp; Bağlan</button></div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="pinModal">
+    <div class="modal">
+      <div class="modal-head"><h3 id="pinModalTitle">Kasa Ana Şifresi (PIN)</h3><button class="icon-btn" id="btnClosePinModal">✕</button></div>
+      <div class="form-stack">
+        <p class="muted" id="pinModalHint">600.000 tur PBKDF2-HMAC-SHA256 + Donanım Entropili DPAPI koruması uygulanır.</p>
+        <input type="hidden" id="pinModalAction" />
+        <label class="field-lbl">Kasa Ana Şifresi / PIN (Güçlü 6–8+ karakter önerilir)
+          <input type="password" class="input mono" id="inpVaultPin" placeholder="Örn: Ornek#4829" />
+        </label>
+        <div class="muted mono" id="pinStrengthLine" style="font-size:11.5px;min-height:16px"></div>
+        <div class="modal-actions">
+          <button class="btn-outline" id="btnCancelPin">İptal</button>
+          <button class="btn-primary" id="btnConfirmPin">Onayla</button>
+        </div>
+      </div>
+    </div>
+  </div>
+
+  <div class="modal-backdrop" id="lastActionsModal">
+    <div class="modal" style="width:680px;max-width:94vw">
+      <div class="modal-head"><h3>📜 Resmi GSB Wi-Fi Son İşlemler &amp; Oturum Geçmişi</h3><button class="icon-btn" id="btnCloseLastActions">✕</button></div>
+      <p class="muted" style="margin:6px 0 12px">Hesabınızla yapılan son yurt girişleri, indirilen/yüklenen MB ve oturum süreleri (doğrudan resmi <b>wifi.gsb.gov.tr</b> kaydıdır).</p>
+      <div class="ping-list" id="lastActionsList" style="max-height:360px;overflow-y:auto"></div>
+      <div class="modal-actions" style="margin-top:12px">
+        <button class="btn-outline" id="btnRefreshLastActions">↻ Yenile</button>
+        <button class="btn-primary" id="btnDoneLastActions">Kapat</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toast-stack" id="toastStack"></div>
+  <script src="app.js"></script>
+</body>
+</html>
