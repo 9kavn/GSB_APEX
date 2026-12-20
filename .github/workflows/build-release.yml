@@ -113,6 +113,7 @@ jobs:
 
       - name: Upload Official Release Artifact
         if: github.event_name != 'pull_request'
+        id: upload_build
         uses: actions/upload-artifact@v4
         with:
           name: GSB_APEX-windows
@@ -120,6 +121,8 @@ jobs:
             dist/GSB_APEX.exe
             dist/SHA256SUMS.txt
             dist/version.json
+    outputs:
+      artifact_id: ${{ steps.upload_build.outputs.artifact-id }}
 
   release-and-attest:
     needs: verify-and-build
@@ -135,6 +138,53 @@ jobs:
         with:
           name: GSB_APEX-windows
           path: dist
+
+      - name: Check if SignPath code signing is configured
+        id: signpath_check
+        shell: pwsh
+        env:
+          SP_TOKEN: ${{ secrets.SIGNPATH_API_TOKEN }}
+          SP_ORG: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+        run: |
+          $ready = (-not [string]::IsNullOrWhiteSpace($env:SP_TOKEN)) -and (-not [string]::IsNullOrWhiteSpace($env:SP_ORG))
+          "enabled=$($ready.ToString().ToLower())" | Out-File -FilePath $env:GITHUB_OUTPUT -Append -Encoding utf8
+
+      - name: Submit GSB_APEX.exe for SignPath Foundation Code Signing (optional)
+        if: steps.signpath_check.outputs.enabled == 'true'
+        uses: signpath/github-action-submit-signing-request@v1
+        with:
+          api-token: ${{ secrets.SIGNPATH_API_TOKEN }}
+          organization-id: ${{ secrets.SIGNPATH_ORGANIZATION_ID }}
+          project-slug: "GSB_APEX"
+          signing-policy-slug: "release-signing"
+          github-artifact-id: ${{ needs.verify-and-build.outputs.artifact_id }}
+          wait-for-completion: true
+          output-artifact-directory: dist-signed
+
+      - name: Refresh SHA256SUMS.txt and version.json after SignPath signing
+        if: steps.signpath_check.outputs.enabled == 'true'
+        shell: pwsh
+        env:
+          REF_NAME: ${{ github.ref_name }}
+          REPO: ${{ github.repository }}
+        run: |
+          $signed = Get-ChildItem -Path "dist-signed" -Filter "GSB_APEX.exe" -Recurse | Select-Object -First 1
+          if (-not $signed) { throw "Signed GSB_APEX.exe not found in dist-signed" }
+          Copy-Item -LiteralPath $signed.FullName -Destination "dist/GSB_APEX.exe" -Force
+          $hash = (Get-FileHash "dist/GSB_APEX.exe" -Algorithm SHA256).Hash.ToLower()
+          $sizeBytes = (Get-Item "dist/GSB_APEX.exe").Length
+          "$($hash.ToUpper())  GSB_APEX.exe" | Out-File -Encoding ascii "dist/SHA256SUMS.txt"
+          $ver = $env:REF_NAME
+          $meta = [ordered]@{
+            version      = $ver
+            asset_name   = "GSB_APEX.exe"
+            sha256       = $hash
+            release_url  = "https://github.com/$($env:REPO)/releases/tag/$ver"
+            download_url = "https://github.com/$($env:REPO)/releases/download/$ver/GSB_APEX.exe"
+            notes        = "GSB APEX $ver resmi imzali Windows tek-dosya derlemesi (SignPath + SHA-256 dogrulamali)."
+            size_bytes   = [int64]$sizeBytes
+          }
+          $meta | ConvertTo-Json -Depth 4 | Out-File -Encoding utf8NoBOM "dist/version.json"
 
       - name: Generate GitHub Build Provenance Attestation
         uses: actions/attest-build-provenance@v2

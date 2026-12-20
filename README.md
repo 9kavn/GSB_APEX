@@ -75,6 +75,8 @@ python -m unittest discover -s tests -v
 | `Enter` | Açık PIN veya Hesap penceresini onayla |
 | `Esc` | Açık pencereyi kapat |
 
-## Güvenlik & Lisans
+## Güvenlik, Gizlilik, Kod İmzalama & Lisans
 * Güvenlik mimarisi ve doğrulama adımları için [SECURITY.md](SECURITY.md) dosyasını okuyun.
+* Gizlilik ve sıfır telemetri politikası için [PRIVACY.md](PRIVACY.md) dosyasını okuyun.
+* Kod imzalama ve şeffaf bulut derleme politikası için [CODE_SIGNING_POLICY.md](CODE_SIGNING_POLICY.md) dosyasını okuyun.
 * MIT Lisansı altında açık kaynak olarak sunulmaktadır ([LICENSE](LICENSE)).
