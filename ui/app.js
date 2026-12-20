@@ -1,4 +1,4 @@
-/* GSB APEX v10.0.5 — Developed by Kaan */
+/* GSB APEX v10.0.6 — Developed by Kaan */
 const state = {
   tab: "dashboard",
   dashboard: null,
@@ -1049,7 +1049,18 @@ function renderDns(st) {
 /* ============== 7-LAYER CYBERSECURITY & ANTI-RAT CENTER ============== */
 async function loadSecurityReport() {
   if (!api()) return;
-  const rep = await api().get_security_report();
+  let rep;
+  try {
+    rep = await api().get_security_report();
+  } catch (e) {
+    $("secIntegrityTitle").textContent = "⚠ Güvenlik raporu alınırken hata oluştu";
+    $("secIntegrityMsg").textContent = (e && e.message) || "Denetim servisi yanıt vermedi — tekrar deneyin.";
+    $("secStatusPill").textContent = "HATA";
+    $("secStatusPill").className = "pill warn";
+    toast("Güvenlik raporu yüklenemedi — Canlı Günlük sekmesini kontrol edin.", "err");
+    return;
+  }
+  if (!rep) return;
   const ig = rep.integrity || {};
   const ast = rep.code_scan || {};
   const drp = rep.dropper_scan || { clean: true, droppers: [] };
@@ -1069,8 +1080,8 @@ async function loadSecurityReport() {
   $("secIntegrityTitle").textContent = !allClean
     ? "🚨 GÜVENLİK UYARISI: Bütünlük, Proxy/DNS Hijack, ARP MITM veya Kural İhlali!"
     : hasUnverified
-      ? `ℹ Yerel Denetimler Tamamlandı (Bazı ağ komutları doğrulanamadı — v${ig.version || "10.0.5"})`
-      : `✅ Yerel Güvenlik ve Ağ Denetimleri Geçti (v${ig.version || "10.0.5"})`;
+      ? `ℹ Yerel Denetimler Tamamlandı (Bazı ağ komutları doğrulanamadı — v${ig.version || "10.0.6"})`
+      : `✅ Yerel Güvenlik ve Ağ Denetimleri Geçti (v${ig.version || "10.0.6"})`;
   $("secIntegrityMsg").textContent = ig.message || "";
   $("secOverallScorePill").textContent = `SKOR: ${rep.overall_score ?? 0}/100`;
   $("secOverallScorePill").className = !allClean ? "pill err mono" : hasUnverified ? "pill warn mono" : "pill mono";

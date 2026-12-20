@@ -165,7 +165,7 @@ class SecurityGuardEngine:
         master = self._compute_master_hash(file_hashes)
         payload = {
             "product": "GSB APEX",
-            "version": "10.0.5",
+            "version": "10.0.6",
             "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
             "algorithm": "SHA-256",
             "file_count": len(file_hashes),
@@ -196,7 +196,7 @@ class SecurityGuardEngine:
                     "verified": False,
                     "status": "TAMPER_ALERT",
                     "message": "KRİTİK: Çalışan GSB_APEX.exe'nin SHA-256 özeti yanındaki SHA256SUMS.txt ile EŞLEŞMİYOR!",
-                    "version": "10.0.5",
+                    "version": "10.0.6",
                     "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                     "master_sha256": exe_sha,
                     "short_fingerprint": exe_sha[:16].upper(),
@@ -212,7 +212,7 @@ class SecurityGuardEngine:
                 "verified": bool(exe_sha),
                 "status": "VERIFIED" if sums_matched is True else ("HASH_READY" if exe_sha else "TAMPER_ALERT"),
                 "message": msg,
-                "version": "10.0.5",
+                "version": "10.0.6",
                 "generated_at": datetime.now().strftime("%Y-%m-%d %H:%M:%S"),
                 "master_sha256": exe_sha,
                 "short_fingerprint": exe_sha[:16].upper() if exe_sha else "",
@@ -317,18 +317,31 @@ class SecurityGuardEngine:
         return res
 
     def scan_for_droppers(self) -> dict:
-        scan_root = Path(sys.executable).resolve().parent if getattr(sys, "frozen", False) else self.app_dir
-        self_exe_name = Path(sys.executable).name.lower() if getattr(sys, "frozen", False) else ""
+        """
+        Scans for unexpected executable/script droppers:
+        - In frozen single-file EXE mode: scans only our private %APPDATA%\\GSB_APEX data_dir
+          (NEVER recursively walks user Downloads/Desktop where the user may have placed GSB_APEX.exe!).
+        - In source mode: scans app_dir (excluding build/dist/tests/.git/.venv).
+        """
+        is_frozen = bool(getattr(sys, "frozen", False))
+        scan_root = self.data_dir if is_frozen else self.app_dir
         suspicious = []
-        for root, dirs, names in os.walk(scan_root):
-            dirs[:] = [d for d in dirs if d not in ("__pycache__", ".git", ".venv", "build", "dist", "tests")]
-            for name in names:
-                p = Path(root) / name
-                if self_exe_name and p.name.lower() == self_exe_name and p.parent == scan_root:
-                    continue
-                if p.suffix.lower() in DANGEROUS_DROPPER_EXTENSIONS:
-                    rel = str(p.relative_to(scan_root)).replace("\\", "/")
-                    suspicious.append({"file": rel, "size_kb": round(p.stat().st_size / 1024.0, 1)})
+        if not scan_root.exists():
+            return {"clean": True, "droppers": []}
+        try:
+            for root, dirs, names in os.walk(scan_root):
+                dirs[:] = [d for d in dirs if d not in ("__pycache__", ".git", ".venv", "build", "dist", "tests")]
+                for name in names:
+                    p = Path(root) / name
+                    if p.suffix.lower() in DANGEROUS_DROPPER_EXTENSIONS:
+                        try:
+                            sz_kb = round(p.stat().st_size / 1024.0, 1)
+                        except OSError:
+                            sz_kb = 0.0
+                        rel = str(p.relative_to(scan_root)).replace("\\", "/")
+                        suspicious.append({"file": rel, "size_kb": sz_kb})
+        except OSError:
+            pass
         return {"clean": len(suspicious) == 0, "droppers": suspicious}
 
     def audit_hosts_file(self) -> dict:
@@ -543,6 +556,14 @@ class SecurityGuardEngine:
 
     def get_full_security_report(self, gateway_ip: str = "") -> dict:
         from concurrent.futures import ThreadPoolExecutor
+        def _safe(fut, default):
+            try:
+                return fut.result(timeout=10)
+            except Exception as e:
+                out = dict(default)
+                out["error"] = type(e).__name__
+                return out
+
         with ThreadPoolExecutor(max_workers=11) as ex:
             f_ig = ex.submit(self.verify_integrity)
             f_cs = ex.submit(self.run_anti_rat_code_scan)
@@ -555,25 +576,31 @@ class SecurityGuardEngine:
             f_pr = ex.submit(self.inspect_self_process_security)
             f_px = ex.submit(self.audit_windows_proxy_mitm)
             f_dn = ex.submit(self.audit_live_dns_hijack)
-            integrity = f_ig.result()
-            code_scan = f_cs.result()
-            dropper_scan = f_dr.result()
-            hosts_audit = f_hs.result()
-            arp_audit = f_ar.result()
-            fw_audit = f_fw.result()
-            gsb_tls = f_tl.result()
-            startup_audit = f_su.result()
-            proc_sec = f_pr.result()
-            proxy_audit = f_px.result()
-            dns_hijack = f_dn.result()
+            integrity = _safe(f_ig, {"verified": False, "status": "ERROR", "message": "Bütünlük okunamadı.", "version": "10.0.6", "master_sha256": "", "short_fingerprint": "", "checked_count": 0, "modified": [], "missing": [], "unexpected": []})
+            code_scan = _safe(f_cs, {"clean": False, "score": 0, "scanned_files": 0, "csp_verified": False, "findings": []})
+            dropper_scan = _safe(f_dr, {"clean": True, "droppers": []})
+            hosts_audit = _safe(f_hs, {"clean": True, "hijacks": []})
+            arp_audit = _safe(f_ar, {"clean": False, "verified": False, "gateway_ip": gateway_ip, "gateway_mac": "--", "alerts": []})
+            fw_audit = _safe(f_fw, {"ok": False, "verified": False, "disabled_profiles": []})
+            gsb_tls = _safe(f_tl, {"valid": False, "cn": "", "issuer": "", "expires": ""})
+            startup_audit = _safe(f_su, {"clean": True, "total": 0, "suspicious": []})
+            proc_sec = _safe(f_pr, {"pid": os.getpid(), "sockets": [], "children": []})
+            proxy_audit = _safe(f_px, {"clean": True, "proxy_enabled": False, "proxy_server": "", "pac_url": ""})
+            dns_hijack = _safe(f_dn, {"clean": True, "poisoned": []})
 
         files, total_bytes = [], 0
         if self.data_dir.exists():
-            for p in sorted(self.data_dir.iterdir()):
-                if p.is_file():
-                    sz = p.stat().st_size
-                    total_bytes += sz
-                    files.append({"name": p.name, "path": str(p), "size_kb": round(sz / 1024.0, 2), "encrypted": "dpapi" in p.name.lower()})
+            try:
+                for p in sorted(self.data_dir.iterdir()):
+                    if p.is_file():
+                        try:
+                            sz = p.stat().st_size
+                        except OSError:
+                            sz = 0
+                        total_bytes += sz
+                        files.append({"name": p.name, "path": str(p), "size_kb": round(sz / 1024.0, 2), "encrypted": "dpapi" in p.name.lower()})
+            except OSError:
+                pass
 
         score = 100
         if not integrity["verified"]: score -= 35

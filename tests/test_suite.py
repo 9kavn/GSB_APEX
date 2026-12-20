@@ -951,6 +951,36 @@ class TestGsbApexFortressSuite(unittest.TestCase):
             self.assertFalse(tmp.exists())
             self.assertTrue(staged.exists())
 
+    def test_43_frozen_dropper_scan_ignores_downloads_and_never_crashes(self):
+        """In frozen EXE mode, scan_for_droppers must scan only private data_dir, NOT user Downloads/Desktop."""
+        from unittest.mock import patch
+        from backend import security_guard as sg
+
+        with tempfile.TemporaryDirectory() as td:
+            root = Path(td)
+            downloads = root / "Downloads"
+            downloads.mkdir()
+            (downloads / "GSB_APEX.exe").write_bytes(b"APP")
+            (downloads / "SteamSetup.exe").write_bytes(b"OTHER_USER_FILE")
+            (downloads / "random.dll").write_bytes(b"OTHER_DLL")
+
+            data_dir = root / "AppData_GSB_APEX"
+            data_dir.mkdir()
+            (data_dir / "settings.json").write_text("{}", encoding="utf-8")
+
+            eng = sg.SecurityGuardEngine(root, data_dir, MaskedLogger())
+            with patch.object(sys, "frozen", True, create=True), patch.object(sys, "executable", str(downloads / "GSB_APEX.exe")):
+                res = eng.scan_for_droppers()
+            self.assertTrue(res["clean"], f"Frozen dropper scan falsely flagged user Downloads files: {res}")
+            self.assertEqual(res["droppers"], [])
+
+            # But a real dropper inside our private %APPDATA%\GSB_APEX data_dir MUST be caught!
+            (data_dir / "evil_drop.ps1").write_text("echo 1", encoding="utf-8")
+            with patch.object(sys, "frozen", True, create=True), patch.object(sys, "executable", str(downloads / "GSB_APEX.exe")):
+                res2 = eng.scan_for_droppers()
+            self.assertFalse(res2["clean"])
+            self.assertEqual(res2["droppers"][0]["file"], "evil_drop.ps1")
+
 
 if __name__ == "__main__":
     unittest.main()
