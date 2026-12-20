@@ -87,18 +87,15 @@ def _resolve_sys_bin(cmd: list[str]) -> list[str]:
 
 
 def _decode_win_output(raw: bytes | None) -> str:
-    """Decodes Windows CLI output cleanly across UTF-8 and OEM Turkish/local codepages (e.g. CP857 / CP1254)."""
+    """Decodes Windows CLI output cleanly across UTF-8 and Turkish OEM/ANSI codepages (UTF-8 -> CP857 -> CP1254)."""
     if not raw:
         return ""
-    try:
-        return raw.decode("utf-8")
-    except UnicodeDecodeError:
-        pass
-    try:
-        oem_cp = f"cp{ctypes.windll.kernel32.GetOEMCP()}"
-        return raw.decode(oem_cp, errors="replace")
-    except Exception:
-        return raw.decode("cp1254", errors="replace")
+    for enc in ("utf-8", "cp857", "cp1254"):
+        try:
+            return raw.decode(enc)
+        except UnicodeDecodeError:
+            continue
+    return raw.decode("utf-8", errors="replace")
 
 
 def _run_hidden(cmd: list[str], timeout: int = 8) -> tuple[int, str]:
